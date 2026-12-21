@@ -1,0 +1,60 @@
+### CardLoyalty API — quick manual tests (Visual Studio / VS Code REST Client)
+### Dev OTP is always 123456. Demo phones: owner 0770000001, cashier 0770000002, customer 0770000003
+
+@host = http://localhost:5080
+@token = paste-access-token-here
+@businessId = 1
+
+### 1) Request OTP
+POST {{host}}/api/auth/otp/request
+Content-Type: application/json
+
+{ "phoneNumber": "0770000003" }
+
+### 2) Verify OTP (customer)
+POST {{host}}/api/auth/otp/verify
+Content-Type: application/json
+
+{ "phoneNumber": "0770000003", "code": "123456", "fullName": "عميل تجريبي", "deviceName": "Pixel 8" }
+
+### Me
+GET {{host}}/api/me
+Authorization: Bearer {{token}}
+
+### Customer QR token (customer token)
+GET {{host}}/api/me/qr-token
+Authorization: Bearer {{token}}
+
+### My cards
+GET {{host}}/api/me/cards
+Authorization: Bearer {{token}}
+
+### Catalog
+GET {{host}}/api/catalog/categories
+
+### Scan (cashier token)
+POST {{host}}/api/businesses/{{businessId}}/scanner/scan
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "qrToken": "CL1...." }
+
+### Add stamps (cashier token)
+POST {{host}}/api/businesses/{{businessId}}/scanner/stamps
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "qrToken": "CL1....", "programId": 1, "quantity": 1 }
+
+### Admin login
+POST {{host}}/api/auth/admin/login
+Content-Type: application/json
+
+{ "email": "admin@cardloyalty.local", "password": "Admin@12345" }
+
+### Admin — pending businesses
+GET {{host}}/api/admin/businesses?status=PendingApproval
+Authorization: Bearer {{token}}
+
+### Health
+GET {{host}}/health

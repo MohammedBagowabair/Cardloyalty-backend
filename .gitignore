@@ -1,0 +1,35 @@
+# Build
+bin/
+obj/
+[Dd]ebug/
+[Rr]elease/
+publish/
+artifacts/
+TestResults/
+*.trx
+coverage*/
+
+# IDE
+.vs/
+.vscode/*
+!.vscode/launch.json
+!.vscode/tasks.json
+.idea/
+*.user
+*.suo
+*.swp
+
+# Secrets — NEVER commit these
+appsettings.Local.json
+appsettings.*.Local.json
+!appsettings.*.Local.json.example
+*.pubxml.user
+secrets*.txt
+
+# Runtime data
+App_Data/
+**/App_Data/
+
+# OS
+Thumbs.db
+.DS_Store

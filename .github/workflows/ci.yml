@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+    branches: [master, develop]
+  pull_request:
+    branches: [master, develop]
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore
+        run: dotnet restore CardLoyalty.slnx
+
+      - name: Build
+        run: dotnet build CardLoyalty.slnx -c Release --no-restore
+
+      - name: Test
+        run: dotnet test CardLoyalty.slnx -c Release --no-build --logger "trx;LogFileName=results.trx"
+
+      - name: Check migrations are up to date
+        run: |
+          dotnet tool install --global dotnet-ef
+          dotnet ef migrations has-pending-model-changes --project src/CardLoyalty.Infrastructure --startup-project src/CardLoyalty.Infrastructure

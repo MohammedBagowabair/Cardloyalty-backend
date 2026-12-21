@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/CardLoyalty.Domain/CardLoyalty.Domain.csproj" />
+    <Project Path="src/CardLoyalty.Application/CardLoyalty.Application.csproj" />
+    <Project Path="src/CardLoyalty.Infrastructure/CardLoyalty.Infrastructure.csproj" />
+    <Project Path="src/CardLoyalty.Api/CardLoyalty.Api.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/CardLoyalty.UnitTests/CardLoyalty.UnitTests.csproj" />
+  </Folder>
+</Solution>
