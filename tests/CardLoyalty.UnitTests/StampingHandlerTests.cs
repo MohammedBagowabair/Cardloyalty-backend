@@ -112,8 +112,8 @@ public class StampingHandlerTests : IDisposable
         _h.ActAs(_h.Cashier);
         var qr = _h.CustomerQr();
         await Stamp(qr: qr);
-        _h.Time.Advance(TimeSpan.FromMinutes(10));
 
+        // Same (still valid) QR, different quantity → not a retry, so it must be refused.
         var ex = await Assert.ThrowsAsync<AppException>(() => Stamp(qty: 2, qr: qr));
         Assert.Equal(Errors.QrAlreadyUsed.Code, ex.Code);
     }
