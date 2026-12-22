@@ -90,6 +90,16 @@ public sealed class AddStaffHandler : IRequestHandler<AddStaffCommand, StaffMemb
             !await _db.Branches.AnyAsync(b => b.Id == request.BranchId && b.BusinessId == request.BusinessId && b.IsActive, ct))
             throw new AppException(Errors.BranchNotFound);
 
+        // "Already a member" is the more useful answer, so it is checked before the plan limit.
+        var user = await _db.Users.FirstOrDefaultAsync(u => u.PhoneNumber == phone, ct);
+        if (user is not null)
+        {
+            if (!user.IsActive)
+                throw new AppException(Errors.UserInactive);
+            if (await _db.BusinessMembers.AnyAsync(m => m.BusinessId == request.BusinessId && m.UserId == user.Id, ct))
+                throw new AppException(Errors.StaffAlreadyMember);
+        }
+
         var plan = await _access.GetActivePlanAsync(request.BusinessId, ct);
         var maxStaff = plan?.MaxStaff ?? DefaultMaxStaff;
         var staffCount = await _db.BusinessMembers.CountAsync(m =>
@@ -97,18 +107,10 @@ public sealed class AddStaffHandler : IRequestHandler<AddStaffCommand, StaffMemb
         if (staffCount >= maxStaff)
             throw new AppException(Errors.PlanLimitReached, new { maxStaff });
 
-        var user = await _db.Users.FirstOrDefaultAsync(u => u.PhoneNumber == phone, ct);
         if (user is null)
         {
             user = new User { PhoneNumber = phone, FullName = request.Name.Trim() };
             _db.Users.Add(user);
-        }
-        else
-        {
-            if (!user.IsActive)
-                throw new AppException(Errors.UserInactive);
-            if (await _db.BusinessMembers.AnyAsync(m => m.BusinessId == request.BusinessId && m.UserId == user.Id, ct))
-                throw new AppException(Errors.StaffAlreadyMember);
         }
 
         var member = new BusinessMember

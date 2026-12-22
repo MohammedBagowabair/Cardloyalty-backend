@@ -203,3 +203,28 @@ public class CashierFlowTests : IDisposable
         Assert.Equal(1, await _h.Db.LoyaltyCards.CountAsync());
     }
 }
+
+public class StaffTests : IDisposable
+{
+    private readonly TestHarness _h = new();
+
+    public void Dispose() => _h.Dispose();
+
+    [Fact]
+    public async Task Existing_member_is_reported_before_the_plan_limit()
+    {
+        _h.ActAs(_h.Owner);
+        var handler = new CardLoyalty.Application.Features.Businesses.AddStaffHandler(_h.Db, _h.Access, _h.Notifications);
+        // Fill the default limit of 3 staff (the cashier is one).
+        foreach (var phone in new[] { "+967771000001", "+967771000002" })
+            await handler.Handle(new(_h.Business.Id, "Staff", phone, null), CancellationToken.None);
+
+        var ex = await Assert.ThrowsAsync<AppException>(() => handler.Handle(
+            new(_h.Business.Id, "Again", _h.Cashier.PhoneNumber, null), CancellationToken.None));
+        Assert.Equal(Errors.StaffAlreadyMember.Code, ex.Code);
+
+        var full = await Assert.ThrowsAsync<AppException>(() => handler.Handle(
+            new(_h.Business.Id, "New", "+967771000003", null), CancellationToken.None));
+        Assert.Equal(Errors.PlanLimitReached.Code, full.Code);
+    }
+}
