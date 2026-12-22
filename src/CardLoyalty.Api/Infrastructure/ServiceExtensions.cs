@@ -80,8 +80,10 @@ public static class ServiceExtensions
                 await WriteErrorAsync(context.HttpContext,
                     new AppError(1429, 429, "Too many requests. Slow down.", "طلبات كثيرة، حاول بعد قليل."));
 
-            options.AddPolicy(RateLimits.Otp, ctx => Fixed(ByIp(ctx), 5, TimeSpan.FromMinutes(1)));
-            options.AddPolicy(RateLimits.Auth, ctx => Fixed(ByIp(ctx), 20, TimeSpan.FromMinutes(1)));
+            // Per address. Customers at one counter usually share the shop's Wi-Fi address, so this is
+            // set for a busy shop; each phone number has its own limits in RequestOtp (60 s apart, 5 an hour).
+            options.AddPolicy(RateLimits.Otp, ctx => Fixed(ByIp(ctx), 30, TimeSpan.FromMinutes(1)));
+            options.AddPolicy(RateLimits.Auth, ctx => Fixed(ByIp(ctx), 60, TimeSpan.FromMinutes(1)));
             options.AddPolicy(RateLimits.Scanner, ctx => Fixed(ByUserOrIp(ctx), 60, TimeSpan.FromMinutes(1)));
             options.AddPolicy(RateLimits.Public, ctx => Fixed(ByIp(ctx), 120, TimeSpan.FromMinutes(1)));
         });
