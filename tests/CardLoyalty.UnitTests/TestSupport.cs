@@ -60,7 +60,7 @@ public sealed class TestHarness : IDisposable
     private void Seed()
     {
         var now = Time.GetUtcNow().UtcDateTime;
-        var category = new Category { NameAr = "مقاهي", NameEn = "Cafes", IconKey = "coffee" };
+        var category = new Category { NameAr = "مقاهي", NameEn = "Cafes", Code = "cafe" };
         var city = new City { NameAr = "المكلا", NameEn = "Mukalla" };
         Owner = new User { FullName = "Owner", PhoneNumber = "+967770000001" };
         Cashier = new User { FullName = "Cashier", PhoneNumber = "+967770000002" };
@@ -71,6 +71,7 @@ public sealed class TestHarness : IDisposable
         Business = new Business { Name = "Cafe", Category = category, City = city, OwnerUserId = Owner.Id };
         Business.Members.Add(new BusinessMember { UserId = Owner.Id, Role = BusinessRole.Owner });
         Business.Members.Add(new BusinessMember { UserId = Cashier.Id, Role = BusinessRole.Cashier });
+        Business.Branches.Add(new Branch { Name = "Main", Address = "Corniche" });
         Business.Approve(Owner.Id, now);
         Db.Businesses.Add(Business);
 
@@ -80,9 +81,8 @@ public sealed class TestHarness : IDisposable
             Name = "Coffee card",
             StampsRequired = 10,
             MaxStampsPerVisit = 3,
-            MinMinutesBetweenStamps = 5,
-            MaxStampsPerDay = 5,
-            RewardValidityDays = 30
+            CooldownMinutes = 5,
+            Status = ProgramStatus.Active
         };
         Program.Rewards.Add(new ProgramReward { StampThreshold = 5, Title = "Free cookie" });
         Program.Rewards.Add(new ProgramReward { StampThreshold = 10, Title = "Free coffee" });

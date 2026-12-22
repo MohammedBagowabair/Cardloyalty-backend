@@ -74,7 +74,8 @@ internal sealed class CategoryConfiguration : IEntityTypeConfiguration<Category>
     {
         b.Property(x => x.NameAr).HasMaxLength(100).IsRequired();
         b.Property(x => x.NameEn).HasMaxLength(100).IsRequired();
-        b.Property(x => x.IconKey).HasMaxLength(50).IsRequired();
+        b.Property(x => x.Code).HasMaxLength(50).IsRequired();
+        b.HasIndex(x => x.Code).IsUnique();
     }
 }
 
@@ -131,6 +132,32 @@ internal sealed class BusinessMemberConfiguration : IEntityTypeConfiguration<Bus
         b.HasIndex(x => x.UserId);
         b.HasOne(x => x.Business).WithMany(x => x.Members).HasForeignKey(x => x.BusinessId);
         b.HasOne(x => x.User).WithMany(x => x.Memberships).HasForeignKey(x => x.UserId);
+        b.HasOne(x => x.Branch).WithMany().HasForeignKey(x => x.BranchId);
+    }
+}
+
+internal sealed class BranchConfiguration : IEntityTypeConfiguration<Branch>
+{
+    public void Configure(EntityTypeBuilder<Branch> b)
+    {
+        b.Property(x => x.Name).HasMaxLength(120).IsRequired();
+        b.Property(x => x.Address).HasMaxLength(300).IsRequired();
+        b.HasIndex(x => new { x.BusinessId, x.IsActive });
+        b.HasOne(x => x.Business).WithMany(x => x.Branches).HasForeignKey(x => x.BusinessId);
+    }
+}
+
+internal sealed class VisitSessionConfiguration : IEntityTypeConfiguration<VisitSession>
+{
+    public void Configure(EntityTypeBuilder<VisitSession> b)
+    {
+        b.Property(x => x.QrNonce).HasMaxLength(64).IsRequired();
+        // The anti-replay guarantee: one customer QR opens at most one visit per business.
+        b.HasIndex(x => new { x.BusinessId, x.QrNonce }).IsUnique();
+        b.HasIndex(x => new { x.BusinessId, x.StaffUserId, x.CustomerId, x.ExpiresAt });
+        b.HasOne<Business>().WithMany().HasForeignKey(x => x.BusinessId);
+        b.HasOne<User>().WithMany().HasForeignKey(x => x.StaffUserId);
+        b.HasOne<User>().WithMany().HasForeignKey(x => x.CustomerId);
     }
 }
 
@@ -163,7 +190,8 @@ internal sealed class LoyaltyProgramConfiguration : IEntityTypeConfiguration<Loy
     {
         b.Property(x => x.Name).HasMaxLength(100).IsRequired();
         b.Property(x => x.Description).HasMaxLength(500);
-        b.HasIndex(x => new { x.BusinessId, x.IsActive });
+        b.Ignore(x => x.IsActive);
+        b.HasIndex(x => new { x.BusinessId, x.Status });
         b.HasOne(x => x.Business).WithMany(x => x.Programs).HasForeignKey(x => x.BusinessId);
     }
 }
@@ -184,7 +212,8 @@ internal sealed class LoyaltyCardConfiguration : IEntityTypeConfiguration<Loyalt
     public void Configure(EntityTypeBuilder<LoyaltyCard> b)
     {
         b.Property(x => x.ConcurrencyStamp).IsConcurrencyToken();
-        b.Ignore(x => x.CurrentCycleNumber);
+        b.Property(x => x.RedeemedStagesCsv).HasMaxLength(200).IsRequired();
+        b.Ignore(x => x.RedeemedStages);
 
         b.HasIndex(x => new { x.ProgramId, x.CustomerId }).IsUnique();
         b.HasIndex(x => new { x.CustomerId, x.LastStampAt });
@@ -200,39 +229,20 @@ internal sealed class StampTransactionConfiguration : IEntityTypeConfiguration<S
 {
     public void Configure(EntityTypeBuilder<StampTransaction> b)
     {
-        b.Property(x => x.QrNonce).HasMaxLength(64);
+        b.Property(x => x.RewardTitle).HasMaxLength(100);
         b.Property(x => x.Note).HasMaxLength(200);
-        b.Property(x => x.RevokeReason).HasMaxLength(200);
 
-        // The anti-replay guarantee: one stamp action per customer QR per business.
-        b.HasIndex(x => new { x.BusinessId, x.QrNonce }).IsUnique().HasFilter("[QrNonce] IS NOT NULL");
         b.HasIndex(x => new { x.CardId, x.CreatedAt });
         b.HasIndex(x => new { x.BusinessId, x.CreatedAt });
         b.HasIndex(x => new { x.CustomerId, x.CreatedAt });
+        b.HasIndex(x => new { x.PerformedByUserId, x.CreatedAt });
 
         b.HasOne(x => x.Card).WithMany().HasForeignKey(x => x.CardId);
         b.HasOne(x => x.Customer).WithMany().HasForeignKey(x => x.CustomerId);
         b.HasOne(x => x.PerformedBy).WithMany().HasForeignKey(x => x.PerformedByUserId);
         b.HasOne<Business>().WithMany().HasForeignKey(x => x.BusinessId);
         b.HasOne<LoyaltyProgram>().WithMany().HasForeignKey(x => x.ProgramId);
-    }
-}
-
-internal sealed class CustomerRewardConfiguration : IEntityTypeConfiguration<CustomerReward>
-{
-    public void Configure(EntityTypeBuilder<CustomerReward> b)
-    {
-        b.Property(x => x.Title).HasMaxLength(100).IsRequired();
-        b.Property(x => x.ConcurrencyStamp).IsConcurrencyToken();
-
-        b.HasIndex(x => new { x.CustomerId, x.Status });
-        b.HasIndex(x => new { x.BusinessId, x.Status });
-        b.HasIndex(x => new { x.Status, x.ExpiresAt });
-
-        b.HasOne(x => x.Card).WithMany().HasForeignKey(x => x.CardId);
-        b.HasOne(x => x.ProgramReward).WithMany().HasForeignKey(x => x.ProgramRewardId);
-        b.HasOne(x => x.Business).WithMany().HasForeignKey(x => x.BusinessId);
-        b.HasOne(x => x.SourceTransaction).WithMany(x => x.UnlockedRewards).HasForeignKey(x => x.SourceTransactionId);
-        b.HasOne<User>().WithMany().HasForeignKey(x => x.CustomerId);
+        b.HasOne<Branch>().WithMany().HasForeignKey(x => x.BranchId);
+        b.HasOne<StampTransaction>().WithMany().HasForeignKey(x => x.ReversedTransactionId);
     }
 }

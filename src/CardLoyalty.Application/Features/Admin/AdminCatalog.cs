@@ -2,7 +2,7 @@ namespace CardLoyalty.Application.Features.Admin;
 
 // ════════════════════════════ Categories ═══════════════════════════════════
 
-public sealed record AdminCategoryDto(int Id, string NameAr, string NameEn, string IconKey, int SortOrder, bool IsActive, int BusinessesCount);
+public sealed record AdminCategoryDto(int Id, string NameAr, string NameEn, string Code, int SortOrder, bool IsActive, int BusinessesCount);
 
 public sealed record AdminGetCategoriesQuery : IRequest<List<AdminCategoryDto>>;
 
@@ -14,13 +14,13 @@ public sealed class AdminGetCategoriesHandler : IRequestHandler<AdminGetCategori
     public Task<List<AdminCategoryDto>> Handle(AdminGetCategoriesQuery request, CancellationToken ct) =>
         _db.Categories.AsNoTracking()
             .OrderBy(c => c.SortOrder).ThenBy(c => c.NameAr)
-            .Select(c => new AdminCategoryDto(c.Id, c.NameAr, c.NameEn, c.IconKey, c.SortOrder, c.IsActive,
+            .Select(c => new AdminCategoryDto(c.Id, c.NameAr, c.NameEn, c.Code, c.SortOrder, c.IsActive,
                 _db.Businesses.Count(b => b.CategoryId == c.Id)))
             .ToListAsync(ct);
 }
 
 /// <summary>Create (Id = null) or update a category.</summary>
-public sealed record AdminSaveCategoryCommand(int? Id, string NameAr, string NameEn, string IconKey, int SortOrder, bool IsActive)
+public sealed record AdminSaveCategoryCommand(int? Id, string NameAr, string NameEn, string Code, int SortOrder, bool IsActive)
     : IRequest<AdminCategoryDto>;
 
 public sealed class AdminSaveCategoryValidator : AbstractValidator<AdminSaveCategoryCommand>
@@ -29,7 +29,7 @@ public sealed class AdminSaveCategoryValidator : AbstractValidator<AdminSaveCate
     {
         RuleFor(x => x.NameAr).NotEmpty().MaximumLength(100);
         RuleFor(x => x.NameEn).NotEmpty().MaximumLength(100);
-        RuleFor(x => x.IconKey).NotEmpty().MaximumLength(50);
+        RuleFor(x => x.Code).NotEmpty().MaximumLength(50);
     }
 }
 
@@ -54,13 +54,13 @@ public sealed class AdminSaveCategoryHandler : IRequestHandler<AdminSaveCategory
 
         entity.NameAr = request.NameAr.Trim();
         entity.NameEn = request.NameEn.Trim();
-        entity.IconKey = request.IconKey.Trim();
+        entity.Code = request.Code.Trim();
         entity.SortOrder = request.SortOrder;
         entity.IsActive = request.IsActive;
         await _db.SaveChangesAsync(ct);
 
         var count = await _db.Businesses.CountAsync(b => b.CategoryId == entity.Id, ct);
-        return new AdminCategoryDto(entity.Id, entity.NameAr, entity.NameEn, entity.IconKey, entity.SortOrder, entity.IsActive, count);
+        return new AdminCategoryDto(entity.Id, entity.NameAr, entity.NameEn, entity.Code, entity.SortOrder, entity.IsActive, count);
     }
 }
 

@@ -6,45 +6,49 @@ namespace CardLoyalty.Domain.Entities;
 
 /// <summary>
 /// A stamp card defined by a business, e.g. "Buy 10 coffees": 5 stamps → free cookie,
-/// 10 stamps → free coffee. When the card is full it starts a new cycle automatically.
+/// 10 stamps → free coffee. Mirrors the mobile app's rules (packages/domain LoyaltyRules):
+/// the card stops at <see cref="StampsRequired"/> until the final reward is redeemed,
+/// then starts a new cycle from zero.
 /// </summary>
 public class LoyaltyProgram : AuditableEntity
 {
-    public const int MinStamps = 2;
-    public const int MaxStamps = 50;
+    public const int MinStamps = 3;
+    public const int MaxStamps = 30;
+    public const int MaxStampsPerVisitLimit = 5;
 
     public int BusinessId { get; set; }
     public string Name { get; set; } = string.Empty;
     public string? Description { get; set; }
-    /// <summary>Stamps needed to complete one card (one cycle).</summary>
+    /// <summary>Stamps needed to complete one card (the final reward).</summary>
     public int StampsRequired { get; set; }
-    /// <summary>Maximum stamps a cashier may give in a single scan (e.g. 3 coffees bought at once).</summary>
+    /// <summary>Most stamps a cashier may give in one action (e.g. 3 coffees at once).</summary>
     public int MaxStampsPerVisit { get; set; } = 1;
-    /// <summary>Minimum minutes between two stamp scans on the same card (anti-fraud). 0 = no limit.</summary>
-    public int MinMinutesBetweenStamps { get; set; } = 5;
-    /// <summary>Maximum stamps one customer can receive per local day on this program. 0 = no limit.</summary>
-    public int MaxStampsPerDay { get; set; } = 5;
-    /// <summary>Days an unlocked reward stays valid. Null = never expires.</summary>
-    public int? RewardValidityDays { get; set; }
-    public bool IsActive { get; set; } = true;
+    /// <summary>Minimum minutes between two stamp visits on the same card (anti-abuse). 0 = none.</summary>
+    public int CooldownMinutes { get; set; } = 30;
+    /// <summary>Optional extra limit: stamps per customer per local day. 0 = no limit.</summary>
+    public int MaxStampsPerDay { get; set; }
+    public ProgramStatus Status { get; set; } = ProgramStatus.Draft;
 
     public Business Business { get; set; } = null!;
     public ICollection<ProgramReward> Rewards { get; set; } = new List<ProgramReward>();
 
-    /// <summary>Returns problems with the reward ladder; empty when valid.</summary>
-    public static List<string> ValidateStructure(int stampsRequired, IReadOnlyCollection<int> thresholds)
+    public bool IsActive => Status == ProgramStatus.Active;
+
+    /// <summary>Problem codes (same names as the app's ProgramIssue); empty when valid.</summary>
+    public static List<string> ValidateStructure(int stampsRequired, IReadOnlyCollection<int> thresholds, int maxStampsPerVisit)
     {
         var problems = new List<string>();
-        if (stampsRequired < MinStamps || stampsRequired > MaxStamps)
-            problems.Add($"StampsRequired must be between {MinStamps} and {MaxStamps}.");
+        if (stampsRequired < MinStamps) problems.Add("tooFewStamps");
+        if (stampsRequired > MaxStamps) problems.Add("tooManyStamps");
+        if (maxStampsPerVisit < 1 || maxStampsPerVisit > MaxStampsPerVisitLimit) problems.Add("invalidStampsPerVisit");
         if (thresholds.Count == 0)
-            problems.Add("At least one reward is required.");
-        if (thresholds.Any(t => t < 1 || t > stampsRequired))
-            problems.Add("Every reward threshold must be between 1 and StampsRequired.");
-        if (thresholds.Distinct().Count() != thresholds.Count)
-            problems.Add("Reward thresholds must be unique.");
-        if (!thresholds.Contains(stampsRequired))
-            problems.Add("The final reward must be at exactly StampsRequired stamps.");
+        {
+            problems.Add("noStages");
+            return problems;
+        }
+        if (thresholds.Distinct().Count() != thresholds.Count) problems.Add("duplicateStage");
+        if (thresholds.Any(t => t < 1 || t > stampsRequired)) problems.Add("stageOutOfRange");
+        if (thresholds.Max() != stampsRequired) problems.Add("finalStageMismatch");
         return problems;
     }
 }
@@ -52,7 +56,7 @@ public class LoyaltyProgram : AuditableEntity
 public class ProgramReward : Entity
 {
     public int ProgramId { get; set; }
-    /// <summary>Stamp count (within one cycle) that unlocks this reward.</summary>
+    /// <summary>Stamp count that unlocks this reward.</summary>
     public int StampThreshold { get; set; }
     public string Title { get; set; } = string.Empty;
     public string? Description { get; set; }
@@ -60,18 +64,17 @@ public class ProgramReward : Entity
     public LoyaltyProgram Program { get; set; } = null!;
 }
 
-/// <summary>Result of adding stamps: which reward stages were crossed and in which cycle.</summary>
-public sealed record UnlockedStage(ProgramReward Reward, int CycleNumber);
-
-/// <summary>One customer's card in one program. Created on the first stamp.</summary>
+/// <summary>One customer's card in one program.</summary>
 public class LoyaltyCard : Entity
 {
     public int ProgramId { get; set; }
     public int BusinessId { get; set; }
     public int CustomerId { get; set; }
-    /// <summary>Stamps in the current cycle (0 .. StampsRequired-1).</summary>
+    /// <summary>Stamps in the current cycle (0 .. StampsRequired).</summary>
     public int CurrentStamps { get; private set; }
-    /// <summary>How many full cards the customer has completed.</summary>
+    /// <summary>Stage stamp counts already redeemed in the current cycle, e.g. "5" or "3,6".</summary>
+    public string RedeemedStagesCsv { get; private set; } = string.Empty;
+    /// <summary>How many times the card was completed and restarted.</summary>
     public int CompletedCycles { get; private set; }
     public int TotalStampsEarned { get; private set; }
     public DateTime CreatedAt { get; set; }
@@ -83,79 +86,125 @@ public class LoyaltyCard : Entity
     public Business Business { get; set; } = null!;
     public User Customer { get; set; } = null!;
 
-    /// <summary>The 1-based number of the cycle currently being filled.</summary>
-    public int CurrentCycleNumber => CompletedCycles + 1;
+    public IReadOnlyList<int> RedeemedStages =>
+        string.IsNullOrEmpty(RedeemedStagesCsv)
+            ? Array.Empty<int>()
+            : RedeemedStagesCsv.Split(',').Select(int.Parse).OrderBy(x => x).ToArray();
 
-    /// <summary>
-    /// Adds stamps, wrapping into new cycles when the card fills up, and returns every reward
-    /// stage crossed. Rewards must be passed in (program.Rewards loaded).
-    /// </summary>
-    public IReadOnlyList<UnlockedStage> AddStamps(int quantity, LoyaltyProgram program, DateTime nowUtc)
+    public bool IsFull(LoyaltyProgram program) => CurrentStamps >= program.StampsRequired;
+
+    /// <summary>Time left before the next stamp is allowed (zero when allowed now).</summary>
+    public TimeSpan CooldownRemaining(LoyaltyProgram program, DateTime nowUtc)
     {
-        if (quantity <= 0)
-            throw new AppException(Errors.InvalidStampQuantity);
-        if (program.Id != ProgramId)
-            throw new InvalidOperationException("Program does not match card.");
-
-        var ladder = program.Rewards.OrderBy(r => r.StampThreshold).ToList();
-        var unlocked = new List<UnlockedStage>();
-        var current = CurrentStamps;
-        var cycles = CompletedCycles;
-        var remaining = quantity;
-
-        while (remaining > 0)
-        {
-            var add = Math.Min(program.StampsRequired - current, remaining);
-            var next = current + add;
-
-            foreach (var reward in ladder)
-            {
-                if (reward.StampThreshold > current && reward.StampThreshold <= next)
-                    unlocked.Add(new UnlockedStage(reward, cycles + 1));
-            }
-
-            current = next;
-            remaining -= add;
-
-            if (current >= program.StampsRequired)
-            {
-                cycles++;
-                current = 0;
-            }
-        }
-
-        CurrentStamps = current;
-        CompletedCycles = cycles;
-        TotalStampsEarned += quantity;
-        LastStampAt = nowUtc;
-        ConcurrencyStamp = Guid.NewGuid();
-        return unlocked;
+        if (LastStampAt is null || program.CooldownMinutes <= 0)
+            return TimeSpan.Zero;
+        var left = LastStampAt.Value.AddMinutes(program.CooldownMinutes) - nowUtc;
+        return left > TimeSpan.Zero ? left : TimeSpan.Zero;
     }
 
-    /// <summary>Manual negative correction, limited to the current cycle.</summary>
-    public int RemoveStamps(int quantity)
+    /// <summary>
+    /// Adds up to <paramref name="count"/> stamps (capped at the card size) and returns how many
+    /// were added plus the reward stages that became reachable.
+    /// </summary>
+    public (int Added, IReadOnlyList<ProgramReward> Reached) AddStamps(int count, LoyaltyProgram program, DateTime nowUtc)
     {
-        if (quantity <= 0)
+        if (program.Id != ProgramId)
+            throw new InvalidOperationException("Program does not match card.");
+        if (!program.IsActive)
+            throw new AppException(Errors.ProgramInactive);
+        if (count < 1 || count > program.MaxStampsPerVisit)
+            throw new AppException(Errors.InvalidStampQuantity, new { max = program.MaxStampsPerVisit });
+        if (IsFull(program))
+            throw new AppException(Errors.CardFull);
+        var wait = CooldownRemaining(program, nowUtc);
+        if (wait > TimeSpan.Zero)
+            throw new AppException(Errors.StampCooldown, new { nextAllowedAt = nowUtc + wait, secondsLeft = (int)Math.Ceiling(wait.TotalSeconds) });
+
+        var before = CurrentStamps;
+        CurrentStamps = Math.Min(CurrentStamps + count, program.StampsRequired);
+        var added = CurrentStamps - before;
+        TotalStampsEarned += added;
+        LastStampAt = nowUtc;
+        ConcurrencyStamp = Guid.NewGuid();
+
+        var reached = program.Rewards
+            .Where(r => r.StampThreshold > before && r.StampThreshold <= CurrentStamps)
+            .OrderBy(r => r.StampThreshold)
+            .ToList();
+        return (added, reached);
+    }
+
+    /// <summary>
+    /// Redeems one reached stage. Redeeming the final stage restarts the card (stamps and
+    /// redeemed stages reset, one more completed cycle). Returns the redeemed stage.
+    /// </summary>
+    public ProgramReward Redeem(int stageStampCount, LoyaltyProgram program)
+    {
+        if (program.Id != ProgramId)
+            throw new InvalidOperationException("Program does not match card.");
+        var stage = program.Rewards.FirstOrDefault(r => r.StampThreshold == stageStampCount);
+        if (stage is null || stageStampCount > CurrentStamps || RedeemedStages.Contains(stageStampCount))
+            throw new AppException(Errors.RewardNotAvailable);
+
+        if (stageStampCount >= program.StampsRequired)
+        {
+            CurrentStamps = 0;
+            RedeemedStagesCsv = string.Empty;
+            CompletedCycles++;
+        }
+        else
+        {
+            RedeemedStagesCsv = string.Join(',', RedeemedStages.Append(stageStampCount).OrderBy(x => x));
+        }
+        ConcurrencyStamp = Guid.NewGuid();
+        return stage;
+    }
+
+    /// <summary>
+    /// Takes back <paramref name="count"/> stamps of a stamp action in the current cycle. Not allowed
+    /// below zero or below a stage the customer already redeemed.
+    /// </summary>
+    public void UndoStamps(int count)
+    {
+        var after = CurrentStamps - count;
+        var highestRedeemed = RedeemedStages.Count == 0 ? 0 : RedeemedStages.Max();
+        if (count < 0 || after < 0 || after < highestRedeemed)
+            throw new AppException(Errors.RevokeNotAllowed, new { reason = "reward-already-used" });
+        CurrentStamps = after;
+        TotalStampsEarned = Math.Max(0, TotalStampsEarned - count);
+        ConcurrencyStamp = Guid.NewGuid();
+    }
+
+    /// <summary>Owner/manager correction: removes stamps in the current cycle, never below redeemed stages.</summary>
+    public int RemoveStamps(int count)
+    {
+        if (count <= 0)
             throw new AppException(Errors.InvalidStampQuantity);
-        var removed = Math.Min(quantity, CurrentStamps);
+        var highestRedeemed = RedeemedStages.Count == 0 ? 0 : RedeemedStages.Max();
+        var removable = Math.Max(0, CurrentStamps - highestRedeemed);
+        var removed = Math.Min(count, removable);
         CurrentStamps -= removed;
         TotalStampsEarned = Math.Max(0, TotalStampsEarned - removed);
         ConcurrencyStamp = Guid.NewGuid();
         return removed;
     }
 
-    /// <summary>Rolls the card back to the snapshot captured before a transaction (used by revoke).</summary>
-    public void RestoreSnapshot(int stampsBefore, int cyclesBefore, int quantityToSubtract, DateTime? lastStampAtBefore)
+    /// <summary>Owner/manager correction: adds stamps without cooldown or per-visit limits.</summary>
+    public int GrantStamps(int count, LoyaltyProgram program, DateTime nowUtc)
     {
-        CurrentStamps = stampsBefore;
-        CompletedCycles = cyclesBefore;
-        TotalStampsEarned = Math.Max(0, TotalStampsEarned - quantityToSubtract);
-        LastStampAt = lastStampAtBefore;
+        if (count <= 0)
+            throw new AppException(Errors.InvalidStampQuantity);
+        var before = CurrentStamps;
+        CurrentStamps = Math.Min(CurrentStamps + count, program.StampsRequired);
+        var added = CurrentStamps - before;
+        TotalStampsEarned += added;
+        LastStampAt = nowUtc;
         ConcurrencyStamp = Guid.NewGuid();
+        return added;
     }
 }
 
-/// <summary>Immutable ledger row. Card balances can always be rebuilt from this table.</summary>
+/// <summary>Immutable ledger row: stamps, redemptions, reversals and manual adjustments.</summary>
 public class StampTransaction : Entity
 {
     public int CardId { get; set; }
@@ -163,86 +212,37 @@ public class StampTransaction : Entity
     public int ProgramId { get; set; }
     public int CustomerId { get; set; }
     public int PerformedByUserId { get; set; }
+    public int? BranchId { get; set; }
     public StampTransactionType Type { get; set; }
-    /// <summary>Signed: positive adds stamps, negative removes (Adjust only).</summary>
-    public int Quantity { get; set; }
-    public int StampsBefore { get; set; }
+    /// <summary>Stamps added (Stamp, Adjust) or taken back (Reversal); signed for Adjust.</summary>
+    public int Count { get; set; }
+    /// <summary>Redeemed stage (Redemption only).</summary>
+    public int? StageStampCount { get; set; }
+    public string? RewardTitle { get; set; }
     public int StampsAfter { get; set; }
-    public int CyclesBefore { get; set; }
+    /// <summary>Card cycle number after this transaction; an undo is refused once the card cycled.</summary>
     public int CyclesAfter { get; set; }
-    public DateTime? LastStampAtBefore { get; set; }
-    /// <summary>Nonce of the customer QR used. Unique per business → a QR can stamp only once.</summary>
-    public string? QrNonce { get; set; }
+    public int? ReversedTransactionId { get; set; }
+    public bool IsReversed { get; set; }
     public string? Note { get; set; }
     public DateTime CreatedAt { get; set; }
-
-    public bool IsRevoked { get; set; }
-    public DateTime? RevokedAt { get; set; }
-    public int? RevokedByUserId { get; set; }
-    public string? RevokeReason { get; set; }
 
     public LoyaltyCard Card { get; set; } = null!;
     public User Customer { get; set; } = null!;
     public User PerformedBy { get; set; } = null!;
-    public ICollection<CustomerReward> UnlockedRewards { get; set; } = new List<CustomerReward>();
 }
 
-/// <summary>A reward a customer has unlocked and can redeem at the business.</summary>
-public class CustomerReward : Entity
+/// <summary>
+/// Created when a cashier scans a customer's QR. Stamps and redemptions on that customer's
+/// cards are allowed only during an open visit, so the customer must be at the counter.
+/// The QR nonce is unique per business, so a code can open only one visit.
+/// </summary>
+public class VisitSession : Entity
 {
-    public int CardId { get; set; }
-    public int ProgramRewardId { get; set; }
     public int BusinessId { get; set; }
+    public int StaffUserId { get; set; }
     public int CustomerId { get; set; }
-    public int SourceTransactionId { get; set; }
-    /// <summary>Snapshot so history survives later edits to the program text.</summary>
-    public string Title { get; set; } = string.Empty;
-    public int StampThreshold { get; set; }
-    public int CycleNumber { get; set; }
-    public RewardStatus Status { get; private set; } = RewardStatus.Available;
-    public DateTime UnlockedAt { get; set; }
-    public DateTime? ExpiresAt { get; set; }
-    public DateTime? RedeemedAt { get; private set; }
-    public int? RedeemedByUserId { get; private set; }
-    public DateTime? ClosedAt { get; private set; }
-    public Guid ConcurrencyStamp { get; private set; } = Guid.NewGuid();
-
-    public LoyaltyCard Card { get; set; } = null!;
-    public ProgramReward ProgramReward { get; set; } = null!;
-    public Business Business { get; set; } = null!;
-    public StampTransaction SourceTransaction { get; set; } = null!;
-
-    public bool IsExpired(DateTime nowUtc) => ExpiresAt is not null && ExpiresAt <= nowUtc;
-
-    public void Redeem(int cashierUserId, DateTime nowUtc)
-    {
-        if (Status != RewardStatus.Available)
-            throw new AppException(Errors.RewardNotAvailable);
-        if (IsExpired(nowUtc))
-            throw new AppException(Errors.RewardExpired);
-        Status = RewardStatus.Redeemed;
-        RedeemedAt = nowUtc;
-        RedeemedByUserId = cashierUserId;
-        ClosedAt = nowUtc;
-        ConcurrencyStamp = Guid.NewGuid();
-    }
-
-    public void Cancel(DateTime nowUtc)
-    {
-        if (Status != RewardStatus.Available)
-            throw new AppException(Errors.RewardNotAvailable);
-        Status = RewardStatus.Cancelled;
-        ClosedAt = nowUtc;
-        ConcurrencyStamp = Guid.NewGuid();
-    }
-
-    public bool TryExpire(DateTime nowUtc)
-    {
-        if (Status != RewardStatus.Available || !IsExpired(nowUtc))
-            return false;
-        Status = RewardStatus.Expired;
-        ClosedAt = nowUtc;
-        ConcurrencyStamp = Guid.NewGuid();
-        return true;
-    }
+    public string QrNonce { get; set; } = string.Empty;
+    public DateTime CreatedAt { get; set; }
+    public DateTime ExpiresAt { get; set; }
 }

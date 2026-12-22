@@ -26,7 +26,8 @@ public class AppDbContext : DbContext, IAppDbContext
     public DbSet<ProgramReward> ProgramRewards => Set<ProgramReward>();
     public DbSet<LoyaltyCard> LoyaltyCards => Set<LoyaltyCard>();
     public DbSet<StampTransaction> StampTransactions => Set<StampTransaction>();
-    public DbSet<CustomerReward> CustomerRewards => Set<CustomerReward>();
+    public DbSet<Branch> Branches => Set<Branch>();
+    public DbSet<VisitSession> VisitSessions => Set<VisitSession>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

@@ -1,9 +1,10 @@
+using CardLoyalty.Application.Contracts;
 using CardLoyalty.Application.Features.Catalog;
 using Microsoft.AspNetCore.OutputCaching;
 
 namespace CardLoyalty.Api.Controllers;
 
-/// <summary>Public discovery endpoints (no login required).</summary>
+/// <summary>Discovery. Works without login; staff of a business also see its drafts.</summary>
 [Route("api/catalog")]
 [AllowAnonymous]
 [EnableRateLimiting(RateLimits.Public)]
@@ -19,13 +20,19 @@ public sealed class CatalogController : ApiControllerBase
     [OutputCache(PolicyName = "Catalog")]
     public Task<ApiResultModel<List<CategoryDto>>> Categories() => Send(new GetCategoriesQuery());
 
+    /// <summary>Active businesses. <paramref name="category"/> = cafe | juiceDessert | fastFood | barberSalon | carService.</summary>
     [HttpGet("businesses")]
-    public Task<ApiResultModel<PagedList<BusinessSummaryDto>>> Businesses(
-        [FromQuery] int? cityId, [FromQuery] int? categoryId, [FromQuery] string? search,
-        [FromQuery] int page = 1, [FromQuery] int pageSize = 20) =>
-        Send(new SearchBusinessesQuery(cityId, categoryId, search, page, pageSize));
+    public Task<ApiResultModel<PagedResultDto<BusinessDto>>> Businesses(
+        [FromQuery] string? category, [FromQuery] int? cityId, [FromQuery] string? search,
+        [FromQuery] int offset = 0, [FromQuery] int limit = 100) =>
+        Send(new SearchBusinessesQuery(category, cityId, search, offset, limit));
 
     [HttpGet("businesses/{businessId:int}")]
-    public Task<ApiResultModel<BusinessDetailsDto>> Business(int businessId) =>
-        Send(new GetBusinessDetailsQuery(businessId));
+    public Task<ApiResultModel<BusinessDto>> Business(int businessId) => Send(new GetBusinessQuery(businessId));
+
+    [HttpGet("businesses/{businessId:int}/programs")]
+    public Task<ApiResultModel<List<ProgramDto>>> Programs(int businessId) => Send(new GetBusinessProgramsQuery(businessId));
+
+    [HttpGet("programs/{programId:int}")]
+    public Task<ApiResultModel<ProgramDto>> Program(int programId) => Send(new GetProgramQuery(programId));
 }

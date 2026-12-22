@@ -19,7 +19,8 @@ public interface IAppDbContext
     DbSet<ProgramReward> ProgramRewards { get; }
     DbSet<LoyaltyCard> LoyaltyCards { get; }
     DbSet<StampTransaction> StampTransactions { get; }
-    DbSet<CustomerReward> CustomerRewards { get; }
+    DbSet<Branch> Branches { get; }
+    DbSet<VisitSession> VisitSessions { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

@@ -107,7 +107,7 @@ public sealed class VerifyOtpHandler : IRequestHandler<VerifyOtpCommand, AuthRes
             AuthTokenIssuer.Issue(_db, _jwt, user, now, _currentUser.IpAddress, request.DeviceName);
         await _db.SaveChangesAsync(ct);
 
-        var me = await MeBuilder.BuildAsync(_db, user.Id, ct);
+        var me = await ContractQueries.UserAsync(_db, user.Id, ct);
         return new AuthResult(access.Token, access.ExpiresAt, refresh, refreshExpires, isNew, me);
     }
 }

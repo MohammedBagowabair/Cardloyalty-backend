@@ -6,3 +6,4 @@ global using CardLoyalty.Domain.Exceptions;
 global using FluentValidation;
 global using MediatR;
 global using Microsoft.EntityFrameworkCore;
+global using CardLoyalty.Application.Contracts;

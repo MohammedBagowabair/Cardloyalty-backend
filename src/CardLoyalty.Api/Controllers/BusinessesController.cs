@@ -1,27 +1,29 @@
+using CardLoyalty.Application.Contracts;
 using CardLoyalty.Application.Features.Businesses;
+using CardLoyalty.Application.Features.Cashier;
 
 namespace CardLoyalty.Api.Controllers;
 
-/// <summary>Business-owner / manager area. Access is checked per business from the database.</summary>
+/// <summary>Owner / manager area. Access is checked per business from the database.</summary>
 [Route("api/businesses")]
 [Authorize]
 public sealed class BusinessesController : ApiControllerBase
 {
     public BusinessesController(IMediator mediator) : base(mediator) { }
 
-    /// <summary>Register a new business. It starts as PendingApproval until the platform team approves it.</summary>
-    [HttpPost]
-    public Task<ApiResultModel<ManagedBusinessDto>> Register(RegisterBusinessCommand command) => Send(command);
+    public sealed record QrRequest(string QrToken);
+    public sealed record AdjustRequest(int CustomerId, int ProgramId, int Quantity, string Note);
 
-    [HttpGet("{businessId:int}")]
-    public Task<ApiResultModel<ManagedBusinessDto>> Get(int businessId) => Send(new GetManagedBusinessQuery(businessId));
+    /// <summary>Register a business. It stays PendingApproval until the platform team approves it.</summary>
+    [HttpPost]
+    public Task<ApiResultModel<BusinessDto>> Register(RegisterBusinessCommand command) => Send(command);
 
     [HttpPut("{businessId:int}")]
-    public Task<ApiResultModel<ManagedBusinessDto>> Update(int businessId, UpdateBusinessCommand command) =>
+    public Task<ApiResultModel<BusinessDto>> Update(int businessId, UpdateBusinessCommand command) =>
         Send(command with { BusinessId = businessId });
 
     [HttpPost("{businessId:int}/resubmit")]
-    public Task<ApiResultModel<ManagedBusinessDto>> Resubmit(int businessId) => Send(new ResubmitBusinessCommand(businessId));
+    public Task<ApiResultModel<BusinessDto>> Resubmit(int businessId) => Send(new ResubmitBusinessCommand(businessId));
 
     /// <summary>Upload logo or cover (jpg / png / webp, max 2 MB). kind = logo | cover.</summary>
     [HttpPost("{businessId:int}/images/{kind}")]
@@ -33,30 +35,21 @@ public sealed class BusinessesController : ApiControllerBase
         return await Send(new UploadBusinessImageCommand(businessId, kind, stream, file.FileName, file.Length));
     }
 
-    [HttpGet("{businessId:int}/dashboard")]
-    public Task<ApiResultModel<BusinessDashboardDto>> Dashboard(int businessId) =>
-        Send(new GetBusinessDashboardQuery(businessId));
+    // ── Branches ────────────────────────────────────────────────────────────
 
-    // ── Programs ────────────────────────────────────────────────────────────
+    [HttpPost("{businessId:int}/branches")]
+    public Task<ApiResultModel<BranchDto>> AddBranch(int businessId, AddBranchCommand command) =>
+        Send(command with { BusinessId = businessId });
 
-    [HttpGet("{businessId:int}/programs")]
-    public Task<ApiResultModel<List<ProgramDto>>> Programs(int businessId) => Send(new GetBusinessProgramsQuery(businessId));
+    [HttpDelete("{businessId:int}/branches/{branchId:int}")]
+    public Task<ApiResultModel<BusinessDto>> RemoveBranch(int businessId, int branchId) =>
+        Send(new RemoveBranchCommand(businessId, branchId));
+
+    // ── Programs (created as draft) ─────────────────────────────────────────
 
     [HttpPost("{businessId:int}/programs")]
     public Task<ApiResultModel<ProgramDto>> CreateProgram(int businessId, CreateProgramCommand command) =>
         Send(command with { BusinessId = businessId });
-
-    [HttpPut("{businessId:int}/programs/{programId:int}")]
-    public Task<ApiResultModel<ProgramDto>> UpdateProgram(int businessId, int programId, UpdateProgramCommand command) =>
-        Send(command with { BusinessId = businessId, ProgramId = programId });
-
-    [HttpPost("{businessId:int}/programs/{programId:int}/activate")]
-    public Task<ApiResultModel<ProgramDto>> ActivateProgram(int businessId, int programId) =>
-        Send(new SetProgramActiveCommand(businessId, programId, true));
-
-    [HttpPost("{businessId:int}/programs/{programId:int}/deactivate")]
-    public Task<ApiResultModel<ProgramDto>> DeactivateProgram(int businessId, int programId) =>
-        Send(new SetProgramActiveCommand(businessId, programId, false));
 
     // ── Staff ───────────────────────────────────────────────────────────────
 
@@ -67,23 +60,35 @@ public sealed class BusinessesController : ApiControllerBase
     public Task<ApiResultModel<StaffMemberDto>> AddStaff(int businessId, AddStaffCommand command) =>
         Send(command with { BusinessId = businessId });
 
-    [HttpPut("{businessId:int}/staff/{memberId:int}")]
-    public Task<ApiResultModel<StaffMemberDto>> UpdateStaff(int businessId, int memberId, UpdateStaffCommand command) =>
-        Send(command with { BusinessId = businessId, MemberId = memberId });
-
     // ── Reports ─────────────────────────────────────────────────────────────
 
-    [HttpGet("{businessId:int}/transactions")]
-    public Task<ApiResultModel<PagedList<BusinessTransactionDto>>> Transactions(
-        int businessId,
-        [FromQuery] DateTime? fromUtc, [FromQuery] DateTime? toUtc,
-        [FromQuery] int? performedByUserId, [FromQuery] int? customerId, [FromQuery] StampTransactionType? type,
-        [FromQuery] int page = 1, [FromQuery] int pageSize = 20) =>
-        Send(new GetBusinessTransactionsQuery(businessId, fromUtc, toUtc, performedByUserId, customerId, type, page, pageSize));
+    [HttpGet("{businessId:int}/stats")]
+    public Task<ApiResultModel<BusinessStatsDto>> Stats(int businessId) => Send(new GetBusinessStatsQuery(businessId));
 
     [HttpGet("{businessId:int}/customers")]
-    public Task<ApiResultModel<PagedList<BusinessCustomerDto>>> Customers(
-        int businessId, [FromQuery] string? search, [FromQuery] int? programId,
-        [FromQuery] int page = 1, [FromQuery] int pageSize = 20) =>
-        Send(new GetBusinessCustomersQuery(businessId, search, programId, page, pageSize));
+    public Task<ApiResultModel<List<BusinessCustomerDto>>> Customers(int businessId) =>
+        Send(new GetBusinessCustomersQuery(businessId));
+
+    [HttpGet("{businessId:int}/report")]
+    public Task<ApiResultModel<BusinessReportDto>> Report(int businessId, [FromQuery] int days = 7) =>
+        Send(new GetBusinessReportQuery(businessId, days));
+
+    [HttpGet("{businessId:int}/transactions")]
+    public Task<ApiResultModel<PagedResultDto<TransactionDto>>> Transactions(
+        int businessId, [FromQuery] int? customerId, [FromQuery] StampTransactionType? type,
+        [FromQuery] DateTime? from, [FromQuery] DateTime? to, [FromQuery] int offset = 0, [FromQuery] int limit = 50) =>
+        Send(new GetBusinessTransactionsQuery(businessId, customerId, type, from, to, offset, limit));
+
+    // ── Counter ─────────────────────────────────────────────────────────────
+
+    /// <summary>Scan the customer's QR: opens a 10-minute visit and returns their cards here.</summary>
+    [HttpPost("{businessId:int}/scan")]
+    [EnableRateLimiting(RateLimits.Scanner)]
+    public Task<ApiResultModel<ScanResultDto>> Scan(int businessId, QrRequest body) =>
+        Send(new ScanCustomerCommand(businessId, body.QrToken));
+
+    /// <summary>Owner/manager correction (+/-) with a mandatory note; no visit needed.</summary>
+    [HttpPost("{businessId:int}/adjust")]
+    public Task<ApiResultModel<CardUpdateDto>> Adjust(int businessId, AdjustRequest body) =>
+        Send(new AdjustStampsCommand(businessId, body.CustomerId, body.ProgramId, body.Quantity, body.Note));
 }

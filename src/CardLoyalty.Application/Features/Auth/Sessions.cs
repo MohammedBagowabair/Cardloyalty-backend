@@ -52,7 +52,7 @@ public sealed class AdminLoginHandler : IRequestHandler<AdminLoginCommand, AuthR
             AuthTokenIssuer.Issue(_db, _jwt, user, now, _currentUser.IpAddress, "admin-panel");
         await _db.SaveChangesAsync(ct);
 
-        var me = await MeBuilder.BuildAsync(_db, user.Id, ct);
+        var me = await ContractQueries.UserAsync(_db, user.Id, ct);
         return new AuthResult(access.Token, access.ExpiresAt, refresh, refreshExpires, false, me);
     }
 }
@@ -123,7 +123,7 @@ public sealed class RefreshSessionHandler : IRequestHandler<RefreshSessionComman
         token.User.LastLoginAt = now;
         await _db.SaveChangesAsync(ct);
 
-        var me = await MeBuilder.BuildAsync(_db, token.UserId, ct);
+        var me = await ContractQueries.UserAsync(_db, token.UserId, ct);
         return new AuthResult(access.Token, access.ExpiresAt, refresh, refreshExpires, false, me);
     }
 }

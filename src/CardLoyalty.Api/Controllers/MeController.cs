@@ -1,22 +1,24 @@
-using CardLoyalty.Application.Features.Auth;
-using CardLoyalty.Application.Features.Customer;
+using CardLoyalty.Application.Contracts;
+using CardLoyalty.Application.Features.Cards;
 using CardLoyalty.Application.Features.Me;
 using CardLoyalty.Application.Features.Notifications;
 
 namespace CardLoyalty.Api.Controllers;
 
+/// <summary>Everything about the signed-in user: profile, wallet, work places, inbox.</summary>
 [Route("api/me")]
 [Authorize]
 public sealed class MeController : ApiControllerBase
 {
     public MeController(IMediator mediator) : base(mediator) { }
 
-    /// <summary>Profile + business memberships (decides which app modes to show).</summary>
+    public sealed record JoinRequest(int ProgramId);
+
     [HttpGet]
-    public Task<ApiResultModel<MeDto>> Get() => Send(new GetMeQuery());
+    public Task<ApiResultModel<UserDto>> Get() => Send(new GetMeQuery());
 
     [HttpPut]
-    public Task<ApiResultModel<MeDto>> Update(UpdateProfileCommand command) => Send(command);
+    public Task<ApiResultModel<UserDto>> Update(UpdateProfileCommand command) => Send(command);
 
     /// <summary>Register / refresh the FCM push token of this device.</summary>
     [HttpPost("devices")]
@@ -26,18 +28,32 @@ public sealed class MeController : ApiControllerBase
     [HttpGet("qr-token")]
     public Task<ApiResultModel<QrTokenIssue>> QrToken() => Send(new GetQrTokenQuery());
 
-    // ── Customer wallet ─────────────────────────────────────────────────────
+    /// <summary>Businesses where the user works (owner, manager or cashier).</summary>
+    [HttpGet("memberships")]
+    public Task<ApiResultModel<List<StaffMemberDto>>> Memberships() => Send(new GetMyMembershipsQuery());
+
+    /// <summary>Businesses the user owns.</summary>
+    [HttpGet("businesses")]
+    public Task<ApiResultModel<List<BusinessDto>>> Businesses() => Send(new GetMyBusinessesQuery());
+
+    /// <summary>The cashier's own transactions today, newest first.</summary>
+    [HttpGet("activity/today")]
+    public Task<ApiResultModel<List<ActivityEntryDto>>> TodayActivity() => Send(new GetMyTodayActivityQuery());
+
+    // ── Wallet ──────────────────────────────────────────────────────────────
 
     [HttpGet("cards")]
-    public Task<ApiResultModel<List<CardDto>>> Cards() => Send(new GetMyCardsQuery());
+    public Task<ApiResultModel<List<CardDetailsDto>>> Cards() => Send(new GetMyCardsQuery());
 
-    [HttpGet("cards/{cardId:int}")]
-    public Task<ApiResultModel<CardDetailsDto>> Card(int cardId) => Send(new GetMyCardQuery(cardId));
+    /// <summary>Join a program (idempotent: returns the existing card).</summary>
+    [HttpPost("cards")]
+    public Task<ApiResultModel<CardDetailsDto>> Join(JoinRequest body) => Send(new JoinProgramCommand(body.ProgramId));
 
-    [HttpGet("rewards")]
-    public Task<ApiResultModel<PagedList<CustomerRewardDto>>> Rewards(
-        [FromQuery] RewardStatus? status, [FromQuery] int page = 1, [FromQuery] int pageSize = 20) =>
-        Send(new GetMyRewardsQuery(status, page, pageSize));
+    [HttpGet("transactions")]
+    public Task<ApiResultModel<PagedResultDto<TransactionDto>>> Transactions(
+        [FromQuery] StampTransactionType? type, [FromQuery] DateTime? from, [FromQuery] DateTime? to,
+        [FromQuery] int offset = 0, [FromQuery] int limit = 50) =>
+        Send(new GetMyTransactionsQuery(type, from, to, offset, limit));
 
     // ── Notifications ───────────────────────────────────────────────────────
 

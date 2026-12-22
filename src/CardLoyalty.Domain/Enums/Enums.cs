@@ -26,18 +26,22 @@ public enum BusinessStatus
 
 public enum StampTransactionType
 {
-    /// <summary>Cashier stamped after scanning the customer's QR.</summary>
-    Earn = 1,
-    /// <summary>Manual correction by owner/manager (positive or negative quantity).</summary>
-    Adjust = 2
+    /// <summary>Stamps added by a cashier during a visit.</summary>
+    Stamp = 1,
+    /// <summary>A reward stage handed to the customer.</summary>
+    Redemption = 2,
+    /// <summary>Undo of an earlier stamp transaction.</summary>
+    Reversal = 3,
+    /// <summary>Manual correction by owner/manager (positive or negative count).</summary>
+    Adjust = 4
 }
 
-public enum RewardStatus
+public enum ProgramStatus
 {
-    Available = 1,
-    Redeemed = 2,
-    Expired = 3,
-    Cancelled = 4
+    Draft = 0,
+    Active = 1,
+    Paused = 2,
+    Archived = 3
 }
 
 public enum OtpPurpose

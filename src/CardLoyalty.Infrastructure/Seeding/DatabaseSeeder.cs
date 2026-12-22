@@ -73,11 +73,11 @@ public sealed class DatabaseSeeder : IDatabaseSeeder
             return;
 
         _db.Categories.AddRange(
-            new Category { NameAr = "مقاهي وكافيهات", NameEn = "Cafes & coffee shops", IconKey = "coffee", SortOrder = 1 },
-            new Category { NameAr = "عصائر وحلويات", NameEn = "Juice & desserts", IconKey = "juice", SortOrder = 2 },
-            new Category { NameAr = "وجبات سريعة", NameEn = "Fast food", IconKey = "fastfood", SortOrder = 3 },
-            new Category { NameAr = "صالونات وحلاقة", NameEn = "Barbershops & salons", IconKey = "barber", SortOrder = 4 },
-            new Category { NameAr = "مغاسل سيارات وملابس", NameEn = "Car washes & laundries", IconKey = "wash", SortOrder = 5 });
+            new Category { NameAr = "مقاهي وكافيهات", NameEn = "Cafes & coffee shops", Code = "cafe", SortOrder = 1 },
+            new Category { NameAr = "عصائر وحلويات", NameEn = "Juice & desserts", Code = "juiceDessert", SortOrder = 2 },
+            new Category { NameAr = "وجبات سريعة", NameEn = "Fast food", Code = "fastFood", SortOrder = 3 },
+            new Category { NameAr = "صالونات وحلاقة", NameEn = "Barbershops & salons", Code = "barberSalon", SortOrder = 4 },
+            new Category { NameAr = "مغاسل سيارات وملابس", NameEn = "Car washes & laundries", Code = "carService", SortOrder = 5 });
         await _db.SaveChangesAsync(ct);
         _logger.LogInformation("Seeded categories");
     }
@@ -173,6 +173,8 @@ public sealed class DatabaseSeeder : IDatabaseSeeder
         };
         business.Members.Add(new BusinessMember { UserId = owner.Id, Role = BusinessRole.Owner });
         business.Members.Add(new BusinessMember { UserId = cashier.Id, Role = BusinessRole.Cashier });
+        business.Branches.Add(new Branch { Name = "مقهى الكورنيش", Address = "المكلا - الكورنيش" });
+        business.PhoneNumber = "+967770000001";
         business.Approve(owner.Id, now);
 
         var program = new LoyaltyProgram
@@ -182,9 +184,8 @@ public sealed class DatabaseSeeder : IDatabaseSeeder
             Description = "اجمع 10 أختام واحصل على قهوة مجانية",
             StampsRequired = 10,
             MaxStampsPerVisit = 3,
-            MinMinutesBetweenStamps = 1,
-            MaxStampsPerDay = 10,
-            RewardValidityDays = 30
+            CooldownMinutes = 1,
+            Status = ProgramStatus.Active
         };
         program.Rewards.Add(new ProgramReward { StampThreshold = 5, Title = "كوكيز مجاناً" });
         program.Rewards.Add(new ProgramReward { StampThreshold = 10, Title = "قهوة مجانية" });

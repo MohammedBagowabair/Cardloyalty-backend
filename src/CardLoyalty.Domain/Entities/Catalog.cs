@@ -15,8 +15,9 @@ public class Category : AuditableEntity
 {
     public string NameAr { get; set; } = string.Empty;
     public string NameEn { get; set; } = string.Empty;
-    /// <summary>Icon identifier the mobile app maps to a local asset (e.g. "coffee").</summary>
-    public string IconKey { get; set; } = string.Empty;
+    /// <summary>Stable code shared with the mobile app's BusinessCategory enum
+    /// (cafe, juiceDessert, fastFood, barberSalon, carService).</summary>
+    public string Code { get; set; } = string.Empty;
     public int SortOrder { get; set; }
     public bool IsActive { get; set; } = true;
 }

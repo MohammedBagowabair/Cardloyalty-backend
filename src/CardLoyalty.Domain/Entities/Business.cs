@@ -30,6 +30,7 @@ public class Business : AuditableEntity
     public MediaFile? LogoFile { get; set; }
     public MediaFile? CoverFile { get; set; }
     public ICollection<BusinessMember> Members { get; set; } = new List<BusinessMember>();
+    public ICollection<Branch> Branches { get; set; } = new List<Branch>();
     public ICollection<LoyaltyProgram> Programs { get; set; } = new List<LoyaltyProgram>();
     public ICollection<BusinessSubscription> Subscriptions { get; set; } = new List<BusinessSubscription>();
 
@@ -92,9 +93,26 @@ public class BusinessMember : AuditableEntity
     public int UserId { get; set; }
     public BusinessRole Role { get; set; }
     public bool IsActive { get; set; } = true;
+    /// <summary>Limits a cashier to one branch; null = every branch.</summary>
+    public int? BranchId { get; set; }
 
     public Business Business { get; set; } = null!;
     public User User { get; set; } = null!;
+    public Branch? Branch { get; set; }
+}
+
+/// <summary>A location of a business. Every business gets a main branch when registered.</summary>
+public class Branch : AuditableEntity
+{
+    public int BusinessId { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public string Address { get; set; } = string.Empty;
+    public double? Latitude { get; set; }
+    public double? Longitude { get; set; }
+    /// <summary>Removed branches stay for history (transactions point at them).</summary>
+    public bool IsActive { get; set; } = true;
+
+    public Business Business { get; set; } = null!;
 }
 
 public class SubscriptionPlan : AuditableEntity

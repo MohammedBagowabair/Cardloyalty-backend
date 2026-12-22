@@ -38,6 +38,7 @@ public static class Errors
     public static readonly AppError CategoryNotFound = new(3009, 400, "Category not found or inactive.", "التصنيف غير موجود أو غير مفعّل.");
     public static readonly AppError CityNotFound = new(3010, 400, "City not found or inactive.", "المدينة غير موجودة أو غير مفعّلة.");
     public static readonly AppError MemberNotFound = new(3011, 404, "Staff member not found.", "الموظف غير موجود.");
+    public static readonly AppError BranchNotFound = new(3012, 404, "Branch not found.", "الفرع غير موجود.");
 
     // ── Programs 4xxx ───────────────────────────────────────────────────
     public static readonly AppError ProgramNotFound = new(4001, 404, "Loyalty program not found.", "برنامج الولاء غير موجود.");
@@ -56,6 +57,9 @@ public static class Errors
     public static readonly AppError CustomerInactive = new(5008, 403, "This customer account is disabled.", "حساب العميل موقوف.");
     public static readonly AppError RevokeNotAllowed = new(5009, 400, "This transaction can no longer be revoked.", "لا يمكن إلغاء هذه العملية.");
     public static readonly AppError TransactionNotFound = new(5010, 404, "Transaction not found.", "العملية غير موجودة.");
+    public static readonly AppError CardFull = new(5011, 409, "The card is full. Redeem the final reward first.", "البطاقة مكتملة، يجب استلام المكافأة النهائية أولاً.");
+    public static readonly AppError UndoWindowExpired = new(5012, 400, "This action can no longer be undone.", "انتهت مهلة التراجع عن هذه العملية.");
+    public static readonly AppError NoActiveVisit = new(5013, 403, "Scan the customer's code first.", "امسح رمز العميل أولاً.");
 
     // ── Rewards 6xxx ────────────────────────────────────────────────────
     public static readonly AppError RewardNotFound = new(6001, 404, "Reward not found.", "المكافأة غير موجودة.");

@@ -1,5 +1,4 @@
 using CardLoyalty.Application.Common.Options;
-using CardLoyalty.Application.Features.Stamping;
 using Microsoft.Extensions.Options;
 
 namespace CardLoyalty.Application.Features.Admin;
@@ -175,7 +174,7 @@ public sealed class AdminGetDashboardHandler : IRequestHandler<AdminGetDashboard
     public async Task<AdminDashboardDto> Handle(AdminGetDashboardQuery request, CancellationToken ct)
     {
         var now = _time.GetUtcNow().UtcDateTime;
-        var today = LocalClock.StartOfLocalDayUtc(now, _options.UtcOffsetHours);
+        var today = LocalDay.StartUtc(now, _options.UtcOffsetHours);
         var from7 = today.AddDays(-6);
         var in7 = now.AddDays(7);
         var localNow = now.AddHours(_options.UtcOffsetHours);
@@ -185,7 +184,7 @@ public sealed class AdminGetDashboardHandler : IRequestHandler<AdminGetDashboard
             .Select(g => new { Status = g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.Status, x => x.Count, ct);
 
-        var earn = _db.StampTransactions.Where(t => t.Type == StampTransactionType.Earn && !t.IsRevoked);
+        var earn = _db.StampTransactions.Where(t => t.Type == StampTransactionType.Stamp && !t.IsReversed);
 
         return new AdminDashboardDto(
             TotalUsers: await _db.Users.CountAsync(ct),
@@ -193,10 +192,10 @@ public sealed class AdminGetDashboardHandler : IRequestHandler<AdminGetDashboard
             ActiveBusinesses: statusCounts.GetValueOrDefault(BusinessStatus.Active),
             PendingBusinesses: statusCounts.GetValueOrDefault(BusinessStatus.PendingApproval),
             SuspendedBusinesses: statusCounts.GetValueOrDefault(BusinessStatus.Suspended),
-            ActivePrograms: await _db.LoyaltyPrograms.CountAsync(p => p.IsActive, ct),
-            StampsToday: await earn.Where(t => t.CreatedAt >= today).SumAsync(t => (int?)t.Quantity, ct) ?? 0,
-            Stamps7Days: await earn.Where(t => t.CreatedAt >= from7).SumAsync(t => (int?)t.Quantity, ct) ?? 0,
-            RewardsRedeemed7Days: await _db.CustomerRewards.CountAsync(r => r.Status == RewardStatus.Redeemed && r.RedeemedAt >= from7, ct),
+            ActivePrograms: await _db.LoyaltyPrograms.CountAsync(p => p.Status == ProgramStatus.Active, ct),
+            StampsToday: await earn.Where(t => t.CreatedAt >= today).SumAsync(t => (int?)t.Count, ct) ?? 0,
+            Stamps7Days: await earn.Where(t => t.CreatedAt >= from7).SumAsync(t => (int?)t.Count, ct) ?? 0,
+            RewardsRedeemed7Days: await _db.StampTransactions.CountAsync(t => t.Type == StampTransactionType.Redemption && t.CreatedAt >= from7, ct),
             SubscriptionsEndingIn7Days: await _db.BusinessSubscriptions.CountAsync(
                 s => s.Status != SubscriptionStatus.Cancelled && s.EndsAt > now && s.EndsAt <= in7, ct),
             RevenueThisMonthYer: await _db.BusinessSubscriptions

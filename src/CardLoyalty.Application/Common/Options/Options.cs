@@ -34,10 +34,10 @@ public sealed class LoyaltyOptions
     public const string SectionName = "Loyalty";
     /// <summary>Local time offset used for "per day" limits. Yemen = UTC+3, no DST.</summary>
     public int UtcOffsetHours { get; set; } = 3;
-    /// <summary>A cashier may revoke their own latest stamp within this window.</summary>
-    public int CashierRevokeWindowMinutes { get; set; } = 30;
-    /// <summary>Owner/manager may revoke the latest stamp on a card within this window.</summary>
-    public int ManagerRevokeWindowHours { get; set; } = 72;
+    /// <summary>A stamp can be undone within this window (same as the app's LoyaltyRules.undoWindow).</summary>
+    public int UndoWindowMinutes { get; set; } = 5;
+    /// <summary>After scanning a customer, the cashier can stamp and redeem for this long.</summary>
+    public int VisitMinutes { get; set; } = 10;
 }
 
 public sealed class SubscriptionOptions

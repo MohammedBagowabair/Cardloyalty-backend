@@ -5,119 +5,162 @@ using CardLoyalty.Domain.Exceptions;
 
 namespace CardLoyalty.UnitTests;
 
+/// <summary>Mirrors the mobile app's LoyaltyRules tests so both sides agree.</summary>
 public class LoyaltyCardTests
 {
     private static readonly DateTime Now = new(2026, 12, 21, 9, 0, 0, DateTimeKind.Utc);
 
-    private static LoyaltyProgram Program(int required = 10, params (int threshold, string title)[] rewards)
+    private static LoyaltyProgram Program(int required = 10, int perVisit = 3, int cooldown = 30,
+        ProgramStatus status = ProgramStatus.Active)
     {
-        var p = new LoyaltyProgram { Id = 1, StampsRequired = required };
-        var id = 1;
-        var ladder = rewards.Length > 0 ? rewards : new (int, string)[] { (5, "Cookie"), (10, "Coffee") };
-        foreach (var (t, title) in ladder)
-            p.Rewards.Add(new ProgramReward { Id = id++, StampThreshold = t, Title = title });
+        var p = new LoyaltyProgram
+        {
+            Id = 1, StampsRequired = required, MaxStampsPerVisit = perVisit, CooldownMinutes = cooldown, Status = status
+        };
+        p.Rewards.Add(new ProgramReward { Id = 1, StampThreshold = 5, Title = "Cookie" });
+        p.Rewards.Add(new ProgramReward { Id = 2, StampThreshold = required, Title = "Coffee" });
         return p;
     }
 
-    [Fact]
-    public void Adding_stamps_below_first_threshold_unlocks_nothing()
+    private static LoyaltyCard CardWith(int stamps, LoyaltyProgram program)
     {
         var card = new LoyaltyCard { ProgramId = 1 };
-        var unlocked = card.AddStamps(4, Program(), Now);
+        var t = Now.AddDays(-10);
+        while (card.CurrentStamps < stamps)
+        {
+            var step = Math.Min(program.MaxStampsPerVisit, stamps - card.CurrentStamps);
+            card.AddStamps(step, program, t);
+            t = t.AddHours(2);
+        }
+        return card;
+    }
 
-        Assert.Empty(unlocked);
-        Assert.Equal(4, card.CurrentStamps);
-        Assert.Equal(0, card.CompletedCycles);
+    [Fact]
+    public void Adding_stamps_below_a_stage_reaches_nothing()
+    {
+        var card = new LoyaltyCard { ProgramId = 1 };
+        var (added, reached) = card.AddStamps(3, Program(), Now);
+
+        Assert.Equal(3, added);
+        Assert.Empty(reached);
+        Assert.Equal(3, card.CurrentStamps);
         Assert.Equal(Now, card.LastStampAt);
     }
 
     [Fact]
-    public void Crossing_a_threshold_unlocks_that_stage_once()
+    public void Crossing_a_stage_reports_it()
     {
-        var card = new LoyaltyCard { ProgramId = 1 };
         var program = Program();
-        card.AddStamps(4, program, Now);
-        var unlocked = card.AddStamps(1, program, Now);
-
-        var stage = Assert.Single(unlocked);
-        Assert.Equal(5, stage.Reward.StampThreshold);
-        Assert.Equal(1, stage.CycleNumber);
-        Assert.Empty(card.AddStamps(1, program, Now)); // 6 → nothing new
+        var card = CardWith(4, program);
+        var (_, reached) = card.AddStamps(1, program, Now);
+        Assert.Equal(5, Assert.Single(reached).StampThreshold);
     }
 
     [Fact]
-    public void Filling_the_card_completes_a_cycle_and_resets()
+    public void Stamps_are_capped_at_the_card_size()
     {
-        var card = new LoyaltyCard { ProgramId = 1 };
         var program = Program();
-        card.AddStamps(9, program, Now);
-        var unlocked = card.AddStamps(1, program, Now);
+        var card = CardWith(9, program);
+        var (added, reached) = card.AddStamps(3, program, Now);
 
-        Assert.Equal(10, Assert.Single(unlocked).Reward.StampThreshold);
+        Assert.Equal(1, added);
+        Assert.Equal(10, card.CurrentStamps);
+        Assert.Equal(10, Assert.Single(reached).StampThreshold);
+    }
+
+    [Fact]
+    public void A_full_card_takes_no_stamps_until_the_final_reward_is_redeemed()
+    {
+        var program = Program();
+        var card = CardWith(10, program);
+        var ex = Assert.Throws<AppException>(() => card.AddStamps(1, program, Now));
+        Assert.Equal(Errors.CardFull.Code, ex.Code);
+    }
+
+    [Fact]
+    public void Cooldown_blocks_a_second_visit()
+    {
+        var program = Program(cooldown: 30);
+        var card = new LoyaltyCard { ProgramId = 1 };
+        card.AddStamps(1, program, Now);
+        var ex = Assert.Throws<AppException>(() => card.AddStamps(1, program, Now.AddMinutes(10)));
+        Assert.Equal(Errors.StampCooldown.Code, ex.Code);
+        Assert.Equal(TimeSpan.FromMinutes(20), card.CooldownRemaining(program, Now.AddMinutes(10)));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(4)]
+    public void Count_outside_one_to_max_per_visit_is_rejected(int count)
+    {
+        var ex = Assert.Throws<AppException>(() => new LoyaltyCard { ProgramId = 1 }.AddStamps(count, Program(), Now));
+        Assert.Equal(Errors.InvalidStampQuantity.Code, ex.Code);
+    }
+
+    [Fact]
+    public void Inactive_program_takes_no_stamps()
+    {
+        var ex = Assert.Throws<AppException>(() =>
+            new LoyaltyCard { ProgramId = 1 }.AddStamps(1, Program(status: ProgramStatus.Paused), Now));
+        Assert.Equal(Errors.ProgramInactive.Code, ex.Code);
+    }
+
+    [Fact]
+    public void Redeeming_a_middle_stage_marks_it_once()
+    {
+        var program = Program();
+        var card = CardWith(6, program);
+
+        Assert.Equal("Cookie", card.Redeem(5, program).Title);
+        Assert.Equal(new[] { 5 }, card.RedeemedStages);
+        Assert.Equal(6, card.CurrentStamps);
+        var ex = Assert.Throws<AppException>(() => card.Redeem(5, program));
+        Assert.Equal(Errors.RewardNotAvailable.Code, ex.Code);
+    }
+
+    [Fact]
+    public void A_stage_not_reached_cannot_be_redeemed()
+    {
+        var program = Program();
+        var card = CardWith(4, program);
+        Assert.Throws<AppException>(() => card.Redeem(5, program));
+        Assert.Throws<AppException>(() => card.Redeem(7, program)); // not a stage
+    }
+
+    [Fact]
+    public void Redeeming_the_final_stage_restarts_the_card()
+    {
+        var program = Program();
+        var card = CardWith(10, program);
+        card.Redeem(5, program);
+
+        card.Redeem(10, program);
+
         Assert.Equal(0, card.CurrentStamps);
+        Assert.Empty(card.RedeemedStages);
         Assert.Equal(1, card.CompletedCycles);
         Assert.Equal(10, card.TotalStampsEarned);
     }
 
     [Fact]
-    public void Large_quantity_wraps_across_cycles_and_unlocks_every_stage()
+    public void Undo_cannot_go_below_a_redeemed_stage()
     {
-        var card = new LoyaltyCard { ProgramId = 1 };
         var program = Program();
-        card.AddStamps(8, program, Now);
+        var card = CardWith(6, program);
+        card.Redeem(5, program);
 
-        var unlocked = card.AddStamps(9, program, Now); // 8 → 10 (cycle 1 done) → 7 in cycle 2
-
-        Assert.Equal(new[] { (10, 1), (5, 2) }, unlocked.Select(u => (u.Reward.StampThreshold, u.CycleNumber)).ToArray());
-        Assert.Equal(7, card.CurrentStamps);
-        Assert.Equal(1, card.CompletedCycles);
+        Assert.Throws<AppException>(() => card.UndoStamps(2));
+        card.UndoStamps(1);
+        Assert.Equal(5, card.CurrentStamps);
     }
 
     [Fact]
-    public void Every_mutation_changes_the_concurrency_stamp()
+    public void Every_change_rotates_the_concurrency_stamp()
     {
         var card = new LoyaltyCard { ProgramId = 1 };
         var before = card.ConcurrencyStamp;
         card.AddStamps(1, Program(), Now);
         Assert.NotEqual(before, card.ConcurrencyStamp);
-    }
-
-    [Fact]
-    public void RemoveStamps_never_goes_below_zero()
-    {
-        var card = new LoyaltyCard { ProgramId = 1 };
-        card.AddStamps(3, Program(), Now);
-
-        var removed = card.RemoveStamps(5);
-
-        Assert.Equal(3, removed);
-        Assert.Equal(0, card.CurrentStamps);
-    }
-
-    [Fact]
-    public void RestoreSnapshot_rolls_back_a_wrapped_cycle()
-    {
-        var card = new LoyaltyCard { ProgramId = 1 };
-        var program = Program();
-        card.AddStamps(8, program, Now);
-        card.AddStamps(3, program, Now.AddHours(1)); // wraps to cycle 2, 1 stamp
-
-        card.RestoreSnapshot(stampsBefore: 8, cyclesBefore: 0, quantityToSubtract: 3, lastStampAtBefore: Now);
-
-        Assert.Equal(8, card.CurrentStamps);
-        Assert.Equal(0, card.CompletedCycles);
-        Assert.Equal(8, card.TotalStampsEarned);
-        Assert.Equal(Now, card.LastStampAt);
-    }
-
-    [Theory]
-    [InlineData(0)]
-    [InlineData(-1)]
-    public void Non_positive_quantity_is_rejected(int qty)
-    {
-        var card = new LoyaltyCard { ProgramId = 1 };
-        var ex = Assert.Throws<AppException>(() => card.AddStamps(qty, Program(), Now));
-        Assert.Equal(Errors.InvalidStampQuantity.Code, ex.Code);
     }
 }
 
@@ -125,55 +168,18 @@ public class ProgramStructureTests
 {
     [Fact]
     public void Valid_ladder_has_no_problems() =>
-        Assert.Empty(LoyaltyProgram.ValidateStructure(10, [3, 6, 10]));
+        Assert.Empty(LoyaltyProgram.ValidateStructure(10, [3, 6, 10], 1));
 
-    [Fact]
-    public void Final_reward_must_match_stamps_required() =>
-        Assert.NotEmpty(LoyaltyProgram.ValidateStructure(10, [5, 9]));
-
-    [Fact]
-    public void Duplicate_thresholds_are_rejected() =>
-        Assert.NotEmpty(LoyaltyProgram.ValidateStructure(10, [5, 5, 10]));
-
-    [Fact]
-    public void Threshold_above_card_size_is_rejected() =>
-        Assert.NotEmpty(LoyaltyProgram.ValidateStructure(10, [10, 12]));
-
-    [Fact]
-    public void Card_size_must_be_in_range() =>
-        Assert.NotEmpty(LoyaltyProgram.ValidateStructure(1, [1]));
-}
-
-public class RewardTests
-{
-    private static readonly DateTime Now = new(2026, 12, 21, 9, 0, 0, DateTimeKind.Utc);
-
-    [Fact]
-    public void Redeem_marks_reward_redeemed()
-    {
-        var reward = new CustomerReward { ExpiresAt = Now.AddDays(1) };
-        reward.Redeem(42, Now);
-        Assert.Equal(RewardStatus.Redeemed, reward.Status);
-        Assert.Equal(42, reward.RedeemedByUserId);
-    }
-
-    [Fact]
-    public void Redeem_twice_fails()
-    {
-        var reward = new CustomerReward();
-        reward.Redeem(1, Now);
-        Assert.Throws<AppException>(() => reward.Redeem(1, Now));
-    }
-
-    [Fact]
-    public void Expired_reward_cannot_be_redeemed_and_can_be_expired()
-    {
-        var reward = new CustomerReward { ExpiresAt = Now.AddMinutes(-1) };
-        var ex = Assert.Throws<AppException>(() => reward.Redeem(1, Now));
-        Assert.Equal(Errors.RewardExpired.Code, ex.Code);
-        Assert.True(reward.TryExpire(Now));
-        Assert.Equal(RewardStatus.Expired, reward.Status);
-    }
+    [Theory]
+    [InlineData(10, new[] { 5, 9 }, 1, "finalStageMismatch")]
+    [InlineData(10, new[] { 5, 5, 10 }, 1, "duplicateStage")]
+    [InlineData(10, new[] { 10, 12 }, 1, "stageOutOfRange")]
+    [InlineData(2, new[] { 2 }, 1, "tooFewStamps")]
+    [InlineData(31, new[] { 31 }, 1, "tooManyStamps")]
+    [InlineData(10, new[] { 10 }, 6, "invalidStampsPerVisit")]
+    [InlineData(10, new int[0], 1, "noStages")]
+    public void Problems_use_the_app_issue_names(int required, int[] stages, int perVisit, string issue) =>
+        Assert.Contains(issue, LoyaltyProgram.ValidateStructure(required, stages, perVisit));
 }
 
 public class BusinessStatusTests
