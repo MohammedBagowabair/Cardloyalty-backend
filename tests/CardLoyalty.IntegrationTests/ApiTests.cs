@@ -144,4 +144,38 @@ public class ApiTests
         var (_, mine) = await _client.Call(HttpMethod.Get, $"/api/catalog/businesses/{businessId}");
         Assert.Equal("active", mine.Content.GetProperty("status").GetString());
     }
+
+    [Fact]
+    public async Task Admin_app_endpoints_answer()
+    {
+        var (_, login) = await _client.Call(HttpMethod.Post, "/api/auth/admin/login",
+            new { email = "admin@cardloyalty.local", password = "Admin@12345" });
+        var admin = login.Content.Token();
+
+        var (_, stats) = await _client.Call(HttpMethod.Get, "/api/admin/stats", token: admin);
+        Assert.Equal(0, stats.Code);
+        Assert.Equal(14, stats.Content.GetProperty("dailyStamps").GetArrayLength());
+
+        var (_, businesses) = await _client.Call(HttpMethod.Get, "/api/admin/app/businesses?status=active", token: admin);
+        Assert.True(businesses.Content.GetProperty("total").GetInt32() >= 1);
+
+        var (_, programs) = await _client.Call(HttpMethod.Get, "/api/admin/programs", token: admin);
+        var program = programs.Content.GetProperty("items")[0];
+        Assert.Equal("active", program.GetProperty("program").GetProperty("status").GetString());
+
+        var (_, customers) = await _client.Call(HttpMethod.Get, "/api/admin/customers?search=770000003", token: admin);
+        var customerId = customers.Content.GetProperty("items")[0].GetProperty("id").GetInt32();
+        var (_, cards) = await _client.Call(HttpMethod.Get, $"/api/admin/customers/{customerId}/cards", token: admin);
+        Assert.Equal(0, cards.Code);
+
+        var (_, tx) = await _client.Call(HttpMethod.Get, "/api/admin/transactions?flaggedOnly=true", token: admin);
+        Assert.Equal(0, tx.Code);
+        var (_, team) = await _client.Call(HttpMethod.Get, "/api/admin/team", token: admin);
+        Assert.True(team.Content.GetArrayLength() >= 1);
+
+        var programId = program.GetProperty("program").GetProperty("id").GetInt32();
+        var (_, paused) = await _client.Call(HttpMethod.Post, $"/api/admin/programs/{programId}/status", new { status = "paused" }, admin);
+        Assert.Equal("paused", paused.Content.GetProperty("status").GetString());
+        await _client.Call(HttpMethod.Post, $"/api/admin/programs/{programId}/status", new { status = "active" }, admin);
+    }
 }

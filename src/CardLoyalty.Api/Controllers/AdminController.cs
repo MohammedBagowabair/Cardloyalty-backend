@@ -1,3 +1,4 @@
+using CardLoyalty.Application.Contracts;
 using CardLoyalty.Application.Features.Admin;
 
 namespace CardLoyalty.Api.Controllers;
@@ -13,6 +14,78 @@ public sealed class AdminController : ApiControllerBase
     public sealed record SubscriptionRequest(int PlanId, int Periods, decimal AmountPaidYer, string? PaymentReference, string? Notes);
     public sealed record ActiveRequest(bool IsActive);
     public sealed record RoleRequest(PlatformRole Role, string? Email, string? Password);
+
+    public sealed record BusinessStatusRequest(BusinessStatus Status, string? Reason);
+    public sealed record BlockedRequest(bool Blocked);
+    public sealed record ProgramStatusRequest(ProgramStatus Status);
+
+    // ── Shaped for the Flutter admin app ────────────────────────────────────
+
+    [HttpGet("stats")]
+    public Task<ApiResultModel<PlatformStatsDto>> Stats() => Send(new AdminGetPlatformStatsQuery());
+
+    [HttpGet("app/businesses")]
+    public Task<ApiResultModel<PagedResultDto<BusinessDto>>> AppBusinesses(
+        [FromQuery] string? search, [FromQuery] BusinessStatus? status, [FromQuery] string? category,
+        [FromQuery] int offset = 0, [FromQuery] int limit = 50) =>
+        Send(new AdminSearchBusinessesQuery(search, status, category, offset, limit));
+
+    /// <summary>Moves a business to <c>status</c> (approve, reject, suspend or reactivate under the hood).</summary>
+    [HttpPost("app/businesses/{businessId:int}/status")]
+    public async Task<ApiResultModel<BusinessDto>> SetBusinessStatus(int businessId, BusinessStatusRequest body,
+        [FromServices] IAppDbContext db)
+    {
+        var current = await ContractQueries.BusinessAsync(db, businessId, HttpContext.RequestAborted);
+        var reason = string.IsNullOrWhiteSpace(body.Reason) ? "Changed from the admin panel" : body.Reason;
+        var action = body.Status switch
+        {
+            BusinessStatus.Active when current.Status == BusinessStatus.Suspended => BusinessStatusAction.Reactivate,
+            BusinessStatus.Active => BusinessStatusAction.Approve,
+            BusinessStatus.Rejected => BusinessStatusAction.Reject,
+            BusinessStatus.Suspended => BusinessStatusAction.Suspend,
+            _ => throw new CardLoyalty.Domain.Exceptions.AppException(CardLoyalty.Domain.Exceptions.Errors.BusinessInvalidStatusChange)
+        };
+        await Mediator.Send(new AdminChangeBusinessStatusCommand(businessId, action, reason), HttpContext.RequestAborted);
+        return ApiResult.Ok(await ContractQueries.BusinessAsync(db, businessId, HttpContext.RequestAborted));
+    }
+
+    [HttpGet("customers")]
+    public Task<ApiResultModel<PagedResultDto<UserDto>>> Customers(
+        [FromQuery] string? search, [FromQuery] int offset = 0, [FromQuery] int limit = 50) =>
+        Send(new AdminSearchCustomersQuery(search, offset, limit));
+
+    [HttpGet("customers/{userId:int}")]
+    public Task<ApiResultModel<UserDto>> Customer(int userId) => Send(new AdminGetUserQuery(userId));
+
+    [HttpGet("customers/{userId:int}/cards")]
+    public Task<ApiResultModel<List<CardDetailsDto>>> CustomerCards(int userId) => Send(new AdminGetCustomerCardsQuery(userId));
+
+    [HttpPost("customers/{userId:int}/blocked")]
+    public async Task<ApiResultModel<UserDto>> SetBlocked(int userId, BlockedRequest body)
+    {
+        await Mediator.Send(new AdminSetUserActiveCommand(userId, !body.Blocked), HttpContext.RequestAborted);
+        return await Send(new AdminGetUserQuery(userId));
+    }
+
+    [HttpGet("team")]
+    public Task<ApiResultModel<List<UserDto>>> Team() => Send(new AdminGetTeamQuery());
+
+    [HttpGet("programs")]
+    public Task<ApiResultModel<PagedResultDto<AdminProgramDto>>> Programs(
+        [FromQuery] string? search, [FromQuery] ProgramStatus? status, [FromQuery] int offset = 0, [FromQuery] int limit = 50) =>
+        Send(new AdminSearchProgramsQuery(search, status, offset, limit));
+
+    [HttpPost("programs/{programId:int}/status")]
+    [Authorize(Policy = Policies.PlatformAdmin)]
+    public Task<ApiResultModel<ProgramDto>> SetProgramStatus(int programId, ProgramStatusRequest body) =>
+        Send(new AdminSetProgramStatusCommand(programId, body.Status));
+
+    [HttpGet("transactions")]
+    public Task<ApiResultModel<PagedResultDto<AdminTransactionDto>>> Transactions(
+        [FromQuery] int? businessId, [FromQuery] int? customerId, [FromQuery] StampTransactionType? type,
+        [FromQuery] bool flaggedOnly = false, [FromQuery] DateTime? from = null,
+        [FromQuery] int offset = 0, [FromQuery] int limit = 50) =>
+        Send(new AdminSearchTransactionsQuery(businessId, customerId, type, flaggedOnly, from, offset, limit));
 
     [HttpGet("dashboard")]
     public Task<ApiResultModel<AdminDashboardDto>> Dashboard() => Send(new AdminGetDashboardQuery());
