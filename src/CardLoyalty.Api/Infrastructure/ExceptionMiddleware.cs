@@ -1,3 +1,5 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Data.SqlClient;
 using System.Text.Json;
 using CardLoyalty.Domain.Exceptions;
 using FluentValidation;
@@ -63,6 +65,13 @@ public sealed class ExceptionMiddleware
                     .ToDictionary(g => g.Key, g => g.Select(e => e.ErrorMessage).Distinct().ToArray());
                 break;
 
+            // Two requests raced for the same row: the database refused the loser, nothing was lost.
+            case DbUpdateConcurrencyException:
+                error = Errors.ConcurrencyConflict;
+                break;
+            case DbUpdateException db when db.InnerException is SqlException { Number: 2601 or 2627 }:
+                error = Errors.DuplicateRecord;
+                break;
             case UnauthorizedAccessException:
                 error = Errors.Forbidden;
                 break;

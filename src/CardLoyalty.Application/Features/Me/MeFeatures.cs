@@ -60,7 +60,15 @@ public sealed class UpdateProfileHandler : IRequestHandler<UpdateProfileCommand,
         user.FullName = request.FullName.Trim();
         // Admin emails are login identifiers — only customers may change email freely.
         if (user.PlatformRole == PlatformRole.None && request.Email is not null)
-            user.Email = string.IsNullOrWhiteSpace(request.Email) ? null : request.Email.Trim().ToLowerInvariant();
+        {
+            var email = string.IsNullOrWhiteSpace(request.Email) ? null : request.Email.Trim().ToLowerInvariant();
+            if (email is not null && await _db.Users.AnyAsync(u => u.Email == email && u.Id != userId, ct))
+                throw new AppException(Errors.Validation, new Dictionary<string, string[]>
+                {
+                    ["email"] = ["This email is already used by another account."]
+                });
+            user.Email = email;
+        }
         if (request.CityId is not null)
             user.CityId = request.CityId;
         if (request.PreferredLanguage is not null)

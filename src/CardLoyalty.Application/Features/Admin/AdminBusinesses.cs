@@ -180,6 +180,11 @@ public sealed class AdminChangeBusinessStatusHandler : IRequestHandler<AdminChan
                 ?? throw new AppException(Errors.BusinessNotFound);
         var reason = request.Reason?.Trim() ?? string.Empty;
 
+        // Suspending and reactivating are admin-only, whichever route the request came through.
+        if (request.Action is BusinessStatusAction.Suspend or BusinessStatusAction.Reactivate &&
+            _currentUser.PlatformRole != PlatformRole.Admin)
+            throw new AppException(Errors.Forbidden);
+
         switch (request.Action)
         {
             case BusinessStatusAction.Approve:
@@ -272,6 +277,17 @@ public sealed class AdminAddSubscriptionHandler : IRequestHandler<AdminAddSubscr
 
         var plan = await _db.SubscriptionPlans.FirstOrDefaultAsync(p => p.Id == request.PlanId && p.IsActive, ct)
                    ?? throw new AppException(Errors.NotFound);
+
+        // A double-submitted payment must not buy two periods: the same reference is recorded once.
+        var reference = request.PaymentReference?.Trim();
+        if (!string.IsNullOrEmpty(reference) &&
+            await _db.BusinessSubscriptions.AnyAsync(s => s.BusinessId == request.BusinessId &&
+                                                          s.PaymentReference == reference &&
+                                                          s.Status != SubscriptionStatus.Cancelled, ct))
+            throw new AppException(Errors.Validation, new Dictionary<string, string[]>
+            {
+                ["paymentReference"] = ["This payment is already recorded for this business."]
+            });
 
         var now = _time.GetUtcNow().UtcDateTime;
 

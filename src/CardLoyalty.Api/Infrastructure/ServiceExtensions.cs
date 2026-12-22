@@ -1,3 +1,6 @@
+using Microsoft.EntityFrameworkCore;
+using CardLoyalty.Domain.Enums;
+using CardLoyalty.Application.Common.Abstractions;
 using System.Security.Claims;
 using System.Text;
 using System.Threading.RateLimiting;
@@ -55,6 +58,25 @@ public static class ServiceExtensions
                 };
                 options.Events = new JwtBearerEvents
                 {
+                    // Blocking a user or changing their platform role takes effect on the very next
+                    // request instead of when the access token expires (up to 30 minutes later).
+                    OnTokenValidated = async context =>
+                    {
+                        var sub = context.Principal?.FindFirst(JwtRegisteredClaimNames.Sub)?.Value;
+                        if (!int.TryParse(sub, out var userId))
+                        {
+                            context.Fail("Invalid subject.");
+                            return;
+                        }
+                        var db = context.HttpContext.RequestServices.GetRequiredService<IAppDbContext>();
+                        var user = await db.Users.AsNoTracking()
+                            .Where(u => u.Id == userId)
+                            .Select(u => new { u.IsActive, u.PlatformRole })
+                            .FirstOrDefaultAsync(context.HttpContext.RequestAborted);
+                        var tokenRole = context.Principal!.FindFirst("role")?.Value ?? nameof(PlatformRole.None);
+                        if (user is null || !user.IsActive || user.PlatformRole.ToString() != tokenRole)
+                            context.Fail("Account disabled or role changed.");
+                    },
                     // Always answer 401/403 with the standard envelope.
                     OnChallenge = async context =>
                     {

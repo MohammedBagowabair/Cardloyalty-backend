@@ -118,8 +118,16 @@ public sealed class RefreshSessionHandler : IRequestHandler<RefreshSessionComman
         var (access, refresh, refreshExpires) = AuthTokenIssuer.Issue(
             _db, _jwt, token.User, now, _currentUser.IpAddress, request.DeviceName ?? token.DeviceName);
 
-        token.RevokedAt = now;
-        token.ReplacedByTokenHash = _jwt.HashToken(refresh);
+        // Rotate atomically: when the same refresh token arrives twice at once, only one request
+        // wins and gets a new session (a read-then-save here forked one session into several).
+        var newHash = _jwt.HashToken(refresh);
+        var rotated = await _db.RefreshTokens
+            .Where(t => t.Id == token.Id && t.RevokedAt == null)
+            .ExecuteUpdateAsync(u => u
+                .SetProperty(t => t.RevokedAt, now)
+                .SetProperty(t => t.ReplacedByTokenHash, newHash), ct);
+        if (rotated == 0)
+            throw new AppException(Errors.InvalidRefreshToken);
         token.User.LastLoginAt = now;
         await _db.SaveChangesAsync(ct);
 

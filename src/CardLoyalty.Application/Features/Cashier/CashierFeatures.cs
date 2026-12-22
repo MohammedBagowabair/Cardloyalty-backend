@@ -351,6 +351,13 @@ public sealed class UndoTransactionHandler : IRequestHandler<UndoTransactionComm
 
         card.UndoStamps(tx.Count);
         tx.IsReversed = true;
+        // An undone stamp must not keep the cooldown running, or the cashier cannot stamp the
+        // correct amount until it expires.
+        var lastStanding = await _db.StampTransactions
+            .Where(t => t.CardId == card.Id && t.Id != tx.Id && !t.IsReversed &&
+                        (t.Type == StampTransactionType.Stamp || (t.Type == StampTransactionType.Adjust && t.Count > 0)))
+            .MaxAsync(t => (DateTime?)t.CreatedAt, ct);
+        card.RestoreLastStampAt(lastStanding);
         _db.StampTransactions.Add(new StampTransaction
         {
             Card = card,
@@ -421,7 +428,11 @@ public sealed class AdjustStampsHandler : IRequestHandler<AdjustStampsCommand, C
         var program = await _db.LoyaltyPrograms.Include(p => p.Rewards)
             .FirstOrDefaultAsync(p => p.Id == request.ProgramId && p.BusinessId == request.BusinessId, ct)
             ?? throw new AppException(Errors.ProgramNotFound);
-        if (!await _db.Users.AnyAsync(u => u.Id == request.CustomerId, ct))
+        // Only this shop's own customers (they hold a card here) and never its own staff: an owner
+        // must not be able to hand stamps to any user id, or to their cashiers.
+        var isCustomer = await _db.LoyaltyCards.AnyAsync(c => c.BusinessId == request.BusinessId && c.CustomerId == request.CustomerId, ct);
+        var isStaff = await _db.BusinessMembers.AnyAsync(m => m.BusinessId == request.BusinessId && m.UserId == request.CustomerId && m.IsActive, ct);
+        if (!isCustomer || isStaff)
             throw new AppException(Errors.NotFound);
 
         var now = _time.GetUtcNow().UtcDateTime;

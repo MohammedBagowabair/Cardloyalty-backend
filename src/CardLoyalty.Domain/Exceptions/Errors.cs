@@ -12,6 +12,7 @@ public static class Errors
     public static readonly AppError Forbidden = new(1002, 403, "You do not have permission to perform this action.", "ليس لديك صلاحية لتنفيذ هذا الإجراء.");
     public static readonly AppError Unauthorized = new(1003, 401, "Authentication is required.", "يجب تسجيل الدخول أولاً.");
     public static readonly AppError ConcurrencyConflict = new(1004, 409, "The record was changed by another operation. Please retry.", "تم تعديل السجل من عملية أخرى، يرجى إعادة المحاولة.");
+    public static readonly AppError DuplicateRecord = new(1005, 409, "This record already exists.", "هذا السجل موجود مسبقاً.");
     public static readonly AppError Internal = new(1999, 500, "An unexpected error occurred.", "حدث خطأ غير متوقع.");
 
     // ── Auth 2xxx ───────────────────────────────────────────────────────

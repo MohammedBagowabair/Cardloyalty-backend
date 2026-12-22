@@ -125,7 +125,9 @@ public sealed class UpdateBusinessHandler : IRequestHandler<UpdateBusinessComman
         b.CategoryId = category.Id;
         b.CityId = request.CityId;
         b.PhoneNumber = BusinessInput.Phone(request.Phone);
-        b.Description = request.Description?.Trim();
+        // Optional fields: left out (null) = keep what is stored; "" = clear it.
+        if (request.Description is not null)
+            b.Description = request.Description.Trim();
         if (request.Address is not null)
             b.Address = request.Address.Trim();
         await _db.SaveChangesAsync(ct);

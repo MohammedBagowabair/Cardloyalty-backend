@@ -46,7 +46,7 @@ public sealed class VerifyOtpHandler : IRequestHandler<VerifyOtpCommand, AuthRes
 
         var now = _time.GetUtcNow().UtcDateTime;
 
-        var otp = await _db.OtpCodes
+        var otp = await _db.OtpCodes.AsNoTracking()
             .Where(o => o.PhoneNumber == phone && o.Purpose == OtpPurpose.Login && o.ConsumedAt == null)
             .OrderByDescending(o => o.CreatedAt)
             .FirstOrDefaultAsync(ct);
@@ -54,22 +54,32 @@ public sealed class VerifyOtpHandler : IRequestHandler<VerifyOtpCommand, AuthRes
         if (otp is null || otp.ExpiresAt <= now)
             throw new AppException(Errors.OtpExpired);
 
-        if (otp.FailedAttempts >= _options.MaxAttempts)
+        // Count the attempt in one atomic UPDATE before looking at the code, so parallel guesses
+        // can never get past the limit (a read-then-save counter loses updates under load).
+        var counted = await _db.OtpCodes
+            .Where(o => o.Id == otp.Id && o.ConsumedAt == null && o.FailedAttempts < _options.MaxAttempts)
+            .ExecuteUpdateAsync(u => u.SetProperty(o => o.FailedAttempts, o => o.FailedAttempts + 1), ct);
+        if (counted == 0)
             throw new AppException(Errors.OtpTooManyAttempts);
 
         if (!_hasher.Verify(request.Code, otp.CodeHash))
         {
-            otp.FailedAttempts++;
-            if (otp.FailedAttempts >= _options.MaxAttempts)
-                otp.ConsumedAt = now;
-            await _db.SaveChangesAsync(ct);
-            throw new AppException(otp.FailedAttempts >= _options.MaxAttempts
-                ? Errors.OtpTooManyAttempts
-                : Errors.OtpInvalid,
-                new { attemptsLeft = Math.Max(0, _options.MaxAttempts - otp.FailedAttempts) });
+            var used = await _db.OtpCodes.Where(o => o.Id == otp.Id).Select(o => o.FailedAttempts).FirstAsync(ct);
+            if (used >= _options.MaxAttempts)
+            {
+                await _db.OtpCodes.Where(o => o.Id == otp.Id && o.ConsumedAt == null)
+                    .ExecuteUpdateAsync(u => u.SetProperty(o => o.ConsumedAt, now), ct);
+                throw new AppException(Errors.OtpTooManyAttempts, new { attemptsLeft = 0 });
+            }
+            throw new AppException(Errors.OtpInvalid, new { attemptsLeft = _options.MaxAttempts - used });
         }
 
-        otp.ConsumedAt = now;
+        // Consume atomically: a code can sign in exactly once, even when sent twice at the same moment.
+        var consumed = await _db.OtpCodes
+            .Where(o => o.Id == otp.Id && o.ConsumedAt == null)
+            .ExecuteUpdateAsync(u => u.SetProperty(o => o.ConsumedAt, now), ct);
+        if (consumed == 0)
+            throw new AppException(Errors.OtpExpired);
 
         var fullName = request.FullName?.Trim();
         var user = await _db.Users.FirstOrDefaultAsync(u => u.PhoneNumber == phone, ct);
@@ -89,10 +99,7 @@ public sealed class VerifyOtpHandler : IRequestHandler<VerifyOtpCommand, AuthRes
         else
         {
             if (!user.IsActive)
-            {
-                await _db.SaveChangesAsync(ct);
                 throw new AppException(Errors.UserInactive);
-            }
 
             user.PhoneVerifiedAt ??= now;
             // Staff accounts are pre-created by owners with a name; keep it unless empty.

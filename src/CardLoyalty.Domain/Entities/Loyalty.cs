@@ -176,6 +176,9 @@ public class LoyaltyCard : Entity
     }
 
     /// <summary>Owner/manager correction: removes stamps in the current cycle, never below redeemed stages.</summary>
+    /// <summary>After an undo the cooldown counts from the last stamp that still stands (null = none).</summary>
+    public void RestoreLastStampAt(DateTime? lastStampAt) => LastStampAt = lastStampAt;
+
     public int RemoveStamps(int count)
     {
         if (count <= 0)

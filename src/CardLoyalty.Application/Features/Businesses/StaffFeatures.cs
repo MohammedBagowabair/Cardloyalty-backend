@@ -5,6 +5,19 @@ namespace CardLoyalty.Application.Features.Businesses;
 
 internal static class StaffLoad
 {
+    /// <summary>Staff limit (owner not counted) when the business has no paid plan.</summary>
+    public const int DefaultMaxStaff = 3;
+
+    public static async Task EnsureStaffSlotAsync(IAppDbContext db, IBusinessAccessService access, int businessId, CancellationToken ct)
+    {
+        var plan = await access.GetActivePlanAsync(businessId, ct);
+        var maxStaff = plan?.MaxStaff ?? DefaultMaxStaff;
+        var staffCount = await db.BusinessMembers.CountAsync(m =>
+            m.BusinessId == businessId && m.IsActive && m.Role != BusinessRole.Owner, ct);
+        if (staffCount >= maxStaff)
+            throw new AppException(Errors.PlanLimitReached, new { maxStaff });
+    }
+
     public static async Task<BusinessMember> MemberAsync(IAppDbContext db, int memberId, CancellationToken ct) =>
         await db.BusinessMembers.Include(m => m.User).FirstOrDefaultAsync(m => m.Id == memberId, ct)
         ?? throw new AppException(Errors.MemberNotFound);
@@ -66,7 +79,6 @@ public sealed class AddStaffValidator : AbstractValidator<AddStaffCommand>
 
 public sealed class AddStaffHandler : IRequestHandler<AddStaffCommand, StaffMemberDto>
 {
-    private const int DefaultMaxStaff = 3;
 
     private readonly IAppDbContext _db;
     private readonly IBusinessAccessService _access;
@@ -100,12 +112,7 @@ public sealed class AddStaffHandler : IRequestHandler<AddStaffCommand, StaffMemb
                 throw new AppException(Errors.StaffAlreadyMember);
         }
 
-        var plan = await _access.GetActivePlanAsync(request.BusinessId, ct);
-        var maxStaff = plan?.MaxStaff ?? DefaultMaxStaff;
-        var staffCount = await _db.BusinessMembers.CountAsync(m =>
-            m.BusinessId == request.BusinessId && m.IsActive && m.Role != BusinessRole.Owner, ct);
-        if (staffCount >= maxStaff)
-            throw new AppException(Errors.PlanLimitReached, new { maxStaff });
+        await StaffLoad.EnsureStaffSlotAsync(_db, _access, request.BusinessId, ct);
 
         if (user is null)
         {
@@ -156,6 +163,9 @@ public sealed class SetStaffActiveHandler : IRequestHandler<SetStaffActiveComman
         var target = await StaffLoad.MemberAsync(_db, request.MemberId, ct);
         var me = await _access.RequireRoleAsync(target.BusinessId, BusinessRoles.Management, ct);
         StaffLoad.EnsureCanManage(me, target);
+        // Switching someone back on takes a staff slot, exactly like adding a new person.
+        if (request.IsActive && !target.IsActive)
+            await StaffLoad.EnsureStaffSlotAsync(_db, _access, target.BusinessId, ct);
         target.IsActive = request.IsActive;
         await _db.SaveChangesAsync(ct);
         return ContractMapping.ToStaffDto(target);

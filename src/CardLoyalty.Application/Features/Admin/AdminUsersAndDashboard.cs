@@ -68,6 +68,9 @@ public sealed class AdminSetUserActiveHandler : IRequestHandler<AdminSetUserActi
 
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == request.UserId, ct)
                    ?? throw new AppException(Errors.NotFound);
+        // Support may block customers and shop accounts, never admin-panel users.
+        if (user.PlatformRole != PlatformRole.None && _currentUser.PlatformRole != PlatformRole.Admin)
+            throw new AppException(Errors.Forbidden);
         user.IsActive = request.IsActive;
 
         if (!request.IsActive)

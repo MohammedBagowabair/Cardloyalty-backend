@@ -84,7 +84,9 @@ public class ApiTests
         Assert.Equal(before, undo.Content.GetProperty("card").GetProperty("stamps").GetInt32());
 
         var (_, wallet) = await _client.Call(HttpMethod.Get, "/api/me/cards", token: customer);
-        Assert.Equal(before, wallet.Content[0].GetProperty("card").GetProperty("stamps").GetInt32());
+        Assert.Equal(before, wallet.Content.EnumerateArray()
+            .First(c => c.GetProperty("card").GetProperty("id").GetInt32() == cardId)
+            .GetProperty("card").GetProperty("stamps").GetInt32());
     }
 
     [Fact]
