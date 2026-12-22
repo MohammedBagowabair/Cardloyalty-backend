@@ -92,15 +92,12 @@ public class ApiTests
     {
         var customer = (await _factory.SessionFor(Customer)).Token();
         var owner = (await _factory.SessionFor(Owner)).Token();
+        var (_, memberships) = await _client.Call(HttpMethod.Get, "/api/me/memberships", token: owner);
+        var businessId = memberships.Content[0].GetProperty("businessId").GetInt32();
         var (_, cards) = await _client.Call(HttpMethod.Get, "/api/me/cards", token: customer);
-        if (cards.Content.GetArrayLength() == 0)
-        {
-            var (_, programs) = await _client.Call(HttpMethod.Get, "/api/catalog/businesses/1/programs");
-            await _client.Call(HttpMethod.Post, "/api/me/cards",
-                new { programId = programs.Content[0].GetProperty("id").GetInt32() }, customer);
-            (_, cards) = await _client.Call(HttpMethod.Get, "/api/me/cards", token: customer);
-        }
-        var cardId = cards.Content[0].GetProperty("card").GetProperty("id").GetInt32();
+        var cardId = cards.Content.EnumerateArray()
+            .First(c => c.GetProperty("card").GetProperty("businessId").GetInt32() == businessId)
+            .GetProperty("card").GetProperty("id").GetInt32();
 
         var (status, noVisit) = await _client.Call(HttpMethod.Post, $"/api/cards/{cardId}/stamps", new { count = 1 }, owner);
         Assert.Equal(403, status);
@@ -160,8 +157,8 @@ public class ApiTests
         Assert.True(businesses.Content.GetProperty("total").GetInt32() >= 1);
 
         var (_, programs) = await _client.Call(HttpMethod.Get, "/api/admin/programs", token: admin);
-        var program = programs.Content.GetProperty("items")[0];
-        Assert.Equal("active", program.GetProperty("program").GetProperty("status").GetString());
+        var program = programs.Content.GetProperty("items").EnumerateArray()
+            .First(p => p.GetProperty("program").GetProperty("status").GetString() == "active");
 
         var (_, customers) = await _client.Call(HttpMethod.Get, "/api/admin/customers?search=770000003", token: admin);
         var customerId = customers.Content.GetProperty("items")[0].GetProperty("id").GetInt32();

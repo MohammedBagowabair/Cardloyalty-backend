@@ -154,65 +154,7 @@ public sealed class DatabaseSeeder : IDatabaseSeeder
         if (await _db.Businesses.AnyAsync(ct))
             return;
 
-        var now = _time.GetUtcNow().UtcDateTime;
-        var owner = await GetOrCreateUserAsync("+967770000001", "مالك تجريبي", ct);
-        var cashier = await GetOrCreateUserAsync("+967770000002", "كاشير تجريبي", ct);
-        await GetOrCreateUserAsync("+967770000003", "عميل تجريبي", ct);
-
-        var category = await _db.Categories.OrderBy(c => c.SortOrder).FirstAsync(ct);
-        var city = await _db.Cities.OrderBy(c => c.SortOrder).FirstAsync(ct);
-
-        var business = new Business
-        {
-            Name = "مقهى الكورنيش",
-            Description = "مقهى تجريبي لاختبار التطبيق",
-            CategoryId = category.Id,
-            CityId = city.Id,
-            Address = "المكلا - الكورنيش",
-            OwnerUserId = owner.Id
-        };
-        business.Members.Add(new BusinessMember { UserId = owner.Id, Role = BusinessRole.Owner });
-        business.Members.Add(new BusinessMember { UserId = cashier.Id, Role = BusinessRole.Cashier });
-        business.Branches.Add(new Branch { Name = "مقهى الكورنيش", Address = "المكلا - الكورنيش" });
-        business.PhoneNumber = "+967770000001";
-        business.Approve(owner.Id, now);
-
-        var program = new LoyaltyProgram
-        {
-            Business = business,
-            Name = "بطاقة القهوة",
-            Description = "اجمع 10 أختام واحصل على قهوة مجانية",
-            StampsRequired = 10,
-            MaxStampsPerVisit = 3,
-            CooldownMinutes = 1,
-            Status = ProgramStatus.Active
-        };
-        program.Rewards.Add(new ProgramReward { StampThreshold = 5, Title = "كوكيز مجاناً" });
-        program.Rewards.Add(new ProgramReward { StampThreshold = 10, Title = "قهوة مجانية" });
-
-        _db.Businesses.Add(business);
-        _db.LoyaltyPrograms.Add(program);
-        _db.BusinessSubscriptions.Add(new BusinessSubscription
-        {
-            Business = business,
-            Status = SubscriptionStatus.Trial,
-            StartsAt = now,
-            EndsAt = now.AddDays(Math.Max(_subscriptions.TrialDays, 365)),
-            Notes = "Demo data"
-        });
-
-        await _db.SaveChangesAsync(ct);
-        _logger.LogInformation("Seeded demo business (owner +967770000001, cashier +967770000002, customer +967770000003)");
-    }
-
-    private async Task<User> GetOrCreateUserAsync(string phone, string name, CancellationToken ct)
-    {
-        var user = await _db.Users.FirstOrDefaultAsync(u => u.PhoneNumber == phone, ct);
-        if (user is not null)
-            return user;
-        user = new User { PhoneNumber = phone, FullName = name };
-        _db.Users.Add(user);
-        await _db.SaveChangesAsync(ct);
-        return user;
+        await new DemoDataSeeder(_db, _hasher, _time.GetUtcNow().UtcDateTime).SeedAsync(ct);
+        _logger.LogInformation("Seeded demo data: 7 businesses, staff, 11 customers, two weeks of stamps (see docs/TEST_ACCOUNTS.md)");
     }
 }
