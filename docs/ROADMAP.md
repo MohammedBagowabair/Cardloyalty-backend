@@ -1,68 +1,57 @@
 # Zero → Hero roadmap
 
-Status legend: ✅ done in this repo · 🔜 next · ⏳ later
+Status legend: ✅ done · 🟡 code done, needs your account or keys · ⏳ later. Phase numbers match the
+implementation plan doc.
 
-## Phase 0 — Foundation ✅
-* Clean Architecture solution (.NET 10, SQL Server, EF Core 10), same conventions as CarMarketplace.
-* Secrets pattern (`*.Local.json`, startup validation), Serilog, health check, rate limiting, security headers.
-* CI workflow (build + tests + "migrations up to date" check) for GitHub Actions.
-* Seed: 5 categories, cities (Mukalla active), 2 plans, admin, demo cafe.
+## Phase 1 — Foundation and core ✅
+Clean Architecture (.NET 10, SQL Server, EF Core 10), phone + OTP login, rotating refresh tokens, admin login,
+businesses with approval and trials, programs, staff, counter flow, reports, notifications, admin API, docs.
 
-## Phase 1 — Identity ✅
-* Phone + OTP login (Yemeni number normalization incl. Arabic digits), account auto-created on first login.
-* JWT access (30 min) + rotating refresh (60 days) with reuse detection; logout; device tokens for push.
-* Admin panel login (email + password, BCrypt), Admin/Support roles.
+## Phase 2 — Run locally ✅ · publish 🟡
+* `InitialCreate` migration committed; the API runs on LocalDB with demo data; full smoke test passes.
+* Aligned with the mobile app's rules: draft/active programs, branches, visit after scan, cards stop when full,
+  per-stage redemption, 5-minute undo.
+* 🟡 Push to GitHub once the empty repo `Cardloyalty-backend` exists; then turn on branch protection.
 
-## Phase 2 — Core loyalty ✅
-* Business registration → admin approval → free trial subscription.
-* Stamp programs with multi-stage rewards, structure lock after first card.
-* Staff by phone (owner adds manager/cashier; manager adds cashiers).
-* Rotating signed customer QR, scan preview, stamping, redeem, revoke, manual adjust.
-* Anti-fraud: cooldown, daily limit, max per visit, self-stamp block, idempotent retries, concurrency tokens.
-* In-app notifications for stamps, rewards, approvals.
-* Business dashboard, transactions, customers; admin dashboard, users, catalog, plans, offline payments.
-* Hourly maintenance (reward expiry, OTP/token cleanup).
+## Phase 3 — Connect the Flutter app ✅
+* `packages/data_api` in the Flutter repo implements every repository over HTTP (token refresh, error codes →
+  app rules), `main_api.dart` + `scripts/build_apk_api.ps1` build an APK that talks to this PC.
 
-## Phase 3 — First run on your machine 🔜 (½ day)
-1. `./scripts/dev.ps1 setup` then `./scripts/dev.ps1 migration InitialCreate` and commit the migration.
-2. `./scripts/dev.ps1 run` → walk the Swagger flow in the README.
-3. Create a private GitHub repo `Cardloyalty-backend`, push `master` + `develop`. CI will go green.
+## Phase 4 — Real OTP delivery 🟡
+* `OtpDelivery:Provider` = `WhatsApp` (Meta Cloud API authentication template) or `HttpSms` (any HTTP gateway,
+  body template with `{phone}`, `{phoneLocal}`, `{message}`); `Log` stays for Development.
+* 🟡 Choose the channel, get the account, and test on Yemen Mobile, Sabafon and YOU numbers.
 
-## Phase 4 — Connect the Flutter app 🔜 (1–2 weeks)
-* `dio` client with interceptor: attach token, on `code 1003` refresh once, envelope parsing, Arabic messages.
-* Secure storage for refresh token (`flutter_secure_storage`).
-* Customer: QR screen (`qr_flutter`, auto-refresh 10 s before `expiresAt`), wallet, card details, rewards, notifications.
-* Business mode: scanner (`mobile_scanner`) → scan preview → stamp / redeem; dashboard; programs; staff.
-* Replace the in-memory demo repositories one feature at a time (auth → wallet → scanner → management).
+## Phase 5 — Push notifications 🟡
+* `FcmPushSender` (FCM HTTP v1, service-account JWT, token cached) turns on when `Firebase:ServiceAccountPath` is
+  set; tokens Firebase reports as unregistered are deleted.
+* 🟡 Create the Firebase project; then add `firebase_messaging` to the app and register the token with
+  `POST /api/me/devices`.
 
-## Phase 5 — Real OTP delivery 🔜 (2–3 days)
-* Implement `IOtpSender` for the chosen channel (local Yemeni SMS gateway or WhatsApp Business Cloud API template message).
-* Keep `LoggingOtpSender` for Development; select implementation from config (`Otp:Provider`).
-* Budget: OTP is the main running cost — keep the hourly/phone limits.
+## Phase 6 — Admin panel ✅
+* The Flutter admin web app (`apps/admin`, `main_api.dart`) runs on `/api/admin/*`: stats, businesses
+  (approve, reject, suspend, reactivate), customers (block), team, programs (pause/activate), transactions with
+  fraud flags, audit log, cities and categories. Payments and plans: `/api/admin/businesses/{id}/subscriptions`,
+  `/api/admin/plans` (no screen yet).
+* ⏳ Announcements and support tickets are not on the server yet (the app shows empty lists).
 
-## Phase 6 — Push notifications ⏳ (2 days)
-* Firebase project → implement `IPushSender` with FCM HTTP v1 (service-account JSON in `*.Local.json`).
-* Already wired: every notification is pushed after commit to all of the user's devices.
+## Phase 7 — Staging and production 🟡
+* `scripts/deploy.ps1` (tests → WebDeploy → `/health`), `scripts/new-secrets.ps1`, Staging and Production
+  `appsettings.*.Local.json.example`. See `DEPLOY_MONSTERASP.md`.
+* 🟡 Create the MonsterASP sites and databases, upload the settings, download the publish profiles.
 
-## Phase 7 — Hosting (no Docker / AWS) ⏳ (1 day) — see DEPLOY_MONSTERASP.md
-* MonsterASP: SQL Server database + ASP.NET Core site, Staging and Production, WebDeploy publish profiles.
-* Custom domain + HTTPS, `appsettings.Production.Local.json` on server, daily DB backup.
+## Phase 8 — Hardening ✅ (mostly)
+* Integration tests (`tests/CardLoyalty.IntegrationTests`): the real API on a fresh LocalDB database — envelope,
+  refresh rotation and reuse, counter flow, visit rule, admin approval + audit, admin app endpoints.
+* Admin audit log (`AdminAuditEntries`, `GET /api/admin/audit`) for every admin change, passwords removed.
+* CI: LocalDB started for integration tests; fails on vulnerable NuGet packages.
+* Load check on this PC: 50 requests/s for 20 s on the customer endpoints, 0 errors, p95 6 ms.
+* ⏳ Restore drill once Production backups exist; OWASP API Top 10 review before the pilot.
 
-## Phase 8 — Hardening before pilot ⏳ (1 week)
-* Integration tests with `WebApplicationFactory` + LocalDB (auth flow, scanner flow end-to-end).
-* Audit log table for admin actions; permission catalog if the platform team grows.
-* Rate-limit tuning with real traffic; review OWASP API Top 10; load test scanner endpoint.
-* Backup/restore drill; log retention.
-
-## Phase 9 — Pilot in Mukalla ⏳ (4–6 weeks)
-* 5–10 businesses across the 5 categories, free trial.
-* Track: active customers/week, stamps/business/day, redemption rate, revoke rate (fraud signal).
-* Weekly feedback calls; fix friction in scanner flow first.
+## Phase 9 — Pilot in Mukalla ⏳
+5–10 businesses on a free trial; weekly numbers (active customers, stamps per business per day, redemption and
+undo rates); fix counter friction first.
 
 ## Phase 10 — Growth ⏳
-* Branches per business (stamp at any branch, per-branch reports).
-* Campaigns: broadcast notification to a business's customers, double-stamp days, birthday reward.
-* Referral rewards; reviews/ratings; map view.
-* Prepaid packages (explicitly deferred decision).
-* Web dashboard for owners; CSV export; analytics.
-* Online subscription payment when a suitable Yemeni payment option exists.
+Campaigns (message all customers, double-stamp days, birthday rewards), referrals, reviews, map, prepaid packages,
+owner web dashboard, online payments. Branches are already in.
