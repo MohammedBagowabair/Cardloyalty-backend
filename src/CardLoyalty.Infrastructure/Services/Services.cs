@@ -39,8 +39,9 @@ public sealed class LoggingOtpSender : IOtpSender
 
 public sealed class NullPushSender : IPushSender
 {
-    public Task SendAsync(IReadOnlyCollection<string> deviceTokens, string title, string body,
-        IReadOnlyDictionary<string, string>? data, CancellationToken ct) => Task.CompletedTask;
+    public Task<IReadOnlyCollection<string>> SendAsync(IReadOnlyCollection<string> deviceTokens, string title, string body,
+        IReadOnlyDictionary<string, string>? data, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyCollection<string>>([]);
 }
 
 public sealed class NotificationService : INotificationService
@@ -92,6 +93,7 @@ public sealed class NotificationService : INotificationService
                 .Select(d => new { d.UserId, d.Token })
                 .ToListAsync(ct);
 
+            var invalid = new HashSet<string>();
             foreach (var n in batch)
             {
                 var userTokens = tokens.Where(t => t.UserId == n.UserId).Select(t => t.Token).ToList();
@@ -106,7 +108,17 @@ public sealed class NotificationService : INotificationService
                 if (n.DataJson is not null)
                     data["payload"] = n.DataJson;
 
-                await _push.SendAsync(userTokens, n.Title, n.Body, data, ct);
+                foreach (var bad in await _push.SendAsync(userTokens, n.Title, n.Body, data, ct))
+                    invalid.Add(bad);
+            }
+
+            // Firebase says these apps were uninstalled or the tokens rotated.
+            if (invalid.Count > 0)
+            {
+                var stale = await _db.DeviceTokens.Where(d => invalid.Contains(d.Token)).ToListAsync(ct);
+                _db.DeviceTokens.RemoveRange(stale);
+                await _db.SaveChangesAsync(ct);
+                _logger.LogInformation("Removed {Count} invalid device tokens", stale.Count);
             }
         }
         catch (Exception ex)

@@ -138,7 +138,9 @@ app.UseCors(policy =>
 });
 
 app.UseAuthentication();
-app.UseRateLimiter();
+// RateLimiting:Enabled=false is only for the integration tests (one address signs in many users).
+if (app.Configuration.GetValue("RateLimiting:Enabled", true))
+    app.UseRateLimiter();
 app.UseAuthorization();
 app.UseOutputCache();
 

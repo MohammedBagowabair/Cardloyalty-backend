@@ -54,8 +54,26 @@ public static class DependencyInjection
         else
             services.AddSingleton<IOtpCodeGenerator, RandomOtpCodeGenerator>();
 
-        services.AddSingleton<IOtpSender, LoggingOtpSender>();
-        services.AddSingleton<IPushSender, NullPushSender>();
+        services.Configure<OtpDeliveryOptions>(configuration.GetSection(OtpDeliveryOptions.SectionName));
+        services.Configure<FirebaseOptions>(configuration.GetSection(FirebaseOptions.SectionName));
+        services.AddHttpClient(WhatsAppOtpSender.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(15));
+        services.AddHttpClient(HttpSmsOtpSender.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(15));
+        services.AddHttpClient(FcmPushSender.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(15));
+
+        var provider = configuration[$"{OtpDeliveryOptions.SectionName}:Provider"] ?? "Log";
+        switch (provider.ToLowerInvariant())
+        {
+            case "whatsapp": services.AddSingleton<IOtpSender, WhatsAppOtpSender>(); break;
+            case "httpsms": services.AddSingleton<IOtpSender, HttpSmsOtpSender>(); break;
+            case "log": services.AddSingleton<IOtpSender, LoggingOtpSender>(); break;
+            default: throw new InvalidOperationException($"Unknown OtpDelivery:Provider '{provider}' (use Log, WhatsApp or HttpSms).");
+        }
+
+        var firebase = configuration.GetSection(FirebaseOptions.SectionName).Get<FirebaseOptions>() ?? new FirebaseOptions();
+        if (firebase.Enabled)
+            services.AddSingleton<IPushSender, FcmPushSender>();
+        else
+            services.AddSingleton<IPushSender, NullPushSender>();
         services.AddScoped<INotificationService, NotificationService>();
         services.AddSingleton<IFileStorage, LocalFileStorage>();
 

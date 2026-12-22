@@ -21,6 +21,7 @@ public interface IAppDbContext
     DbSet<StampTransaction> StampTransactions { get; }
     DbSet<Branch> Branches { get; }
     DbSet<VisitSession> VisitSessions { get; }
+    DbSet<AdminAuditEntry> AdminAuditEntries { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }
@@ -90,7 +91,8 @@ public interface IFileStorage
 /// <summary>Mobile push (Firebase Cloud Messaging later). Default implementation is a no-op.</summary>
 public interface IPushSender
 {
-    Task SendAsync(IReadOnlyCollection<string> deviceTokens, string title, string body,
+    /// <summary>Sends one push per device; returns the tokens the provider reported as no longer valid.</summary>
+    Task<IReadOnlyCollection<string>> SendAsync(IReadOnlyCollection<string> deviceTokens, string title, string body,
         IReadOnlyDictionary<string, string>? data, CancellationToken ct);
 }
 

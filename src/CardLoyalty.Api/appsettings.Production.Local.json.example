@@ -18,6 +18,29 @@
     }
   },
   "Cors": {
-    "AllowedOrigins": [ "https://admin.yourdomain.com" ]
+    "AllowedOrigins": [
+      "https://admin.yourdomain.com"
+    ]
+  },
+  "OtpDelivery": {
+    "//": "Provider: WhatsApp or HttpSms in Production (Log only writes codes to the log).",
+    "Provider": "WhatsApp",
+    "WhatsApp": {
+      "PhoneNumberId": "FROM-META-BUSINESS",
+      "AccessToken": "PERMANENT-SYSTEM-USER-TOKEN",
+      "TemplateName": "YOUR_APPROVED_AUTH_TEMPLATE",
+      "LanguageCode": "ar"
+    },
+    "HttpSms": {
+      "Url": "https://YOUR-SMS-GATEWAY/send",
+      "ApiKeyHeader": "Authorization",
+      "ApiKey": "Bearer YOUR-KEY",
+      "BodyTemplate": "{\"to\":\"{phone}\",\"message\":\"{message}\"}"
+    }
+  },
+  "Firebase": {
+    "//": "Service-account key from Firebase console > Project settings > Service accounts. Leave both empty to turn push off.",
+    "ServiceAccountPath": "D:\\\\home\\\\site\\\\secrets\\\\firebase-service-account.json",
+    "ServiceAccountJson": ""
   }
 }

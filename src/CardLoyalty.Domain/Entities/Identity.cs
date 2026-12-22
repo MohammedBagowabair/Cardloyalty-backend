@@ -66,3 +66,17 @@ public class DeviceToken : Entity
 
     public User User { get; set; } = null!;
 }
+
+/// <summary>One change made from the admin panel: who, what, on which record, when.</summary>
+public class AdminAuditEntry : Entity
+{
+    public int? ActorUserId { get; set; }
+    /// <summary>Short action name, e.g. "ChangeBusinessStatus".</summary>
+    public string Action { get; set; } = string.Empty;
+    /// <summary>The request as JSON (passwords removed).</summary>
+    public string Details { get; set; } = string.Empty;
+    public string? IpAddress { get; set; }
+    public DateTime CreatedAt { get; set; }
+
+    public User? Actor { get; set; }
+}

@@ -1,3 +1,4 @@
+using CardLoyalty.Application.Common.Behaviors;
 namespace CardLoyalty.Application.Features.Admin;
 
 // ════════════════════════════ Categories ═══════════════════════════════════
@@ -21,7 +22,7 @@ public sealed class AdminGetCategoriesHandler : IRequestHandler<AdminGetCategori
 
 /// <summary>Create (Id = null) or update a category.</summary>
 public sealed record AdminSaveCategoryCommand(int? Id, string NameAr, string NameEn, string Code, int SortOrder, bool IsActive)
-    : IRequest<AdminCategoryDto>;
+    : IRequest<AdminCategoryDto>, IAuditedCommand;
 
 public sealed class AdminSaveCategoryValidator : AbstractValidator<AdminSaveCategoryCommand>
 {
@@ -84,7 +85,7 @@ public sealed class AdminGetCitiesHandler : IRequestHandler<AdminGetCitiesQuery,
 }
 
 public sealed record AdminSaveCityCommand(int? Id, string NameAr, string NameEn, int SortOrder, bool IsActive)
-    : IRequest<AdminCityDto>;
+    : IRequest<AdminCityDto>, IAuditedCommand;
 
 public sealed class AdminSaveCityValidator : AbstractValidator<AdminSaveCityCommand>
 {
@@ -146,7 +147,7 @@ public sealed class AdminGetPlansHandler : IRequestHandler<AdminGetPlansQuery, L
 }
 
 public sealed record AdminSavePlanCommand(int? Id, string NameAr, string NameEn, decimal PriceYer, int DurationDays,
-    int MaxPrograms, int MaxStaff, int SortOrder, bool IsActive) : IRequest<AdminPlanDto>;
+    int MaxPrograms, int MaxStaff, int SortOrder, bool IsActive) : IRequest<AdminPlanDto>, IAuditedCommand;
 
 public sealed class AdminSavePlanValidator : AbstractValidator<AdminSavePlanCommand>
 {

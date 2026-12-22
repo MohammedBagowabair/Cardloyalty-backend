@@ -28,6 +28,7 @@ public class AppDbContext : DbContext, IAppDbContext
     public DbSet<StampTransaction> StampTransactions => Set<StampTransaction>();
     public DbSet<Branch> Branches => Set<Branch>();
     public DbSet<VisitSession> VisitSessions => Set<VisitSession>();
+    public DbSet<AdminAuditEntry> AdminAuditEntries => Set<AdminAuditEntry>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

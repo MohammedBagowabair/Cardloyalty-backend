@@ -17,6 +17,12 @@ public sealed class AdminController : ApiControllerBase
     [HttpGet("dashboard")]
     public Task<ApiResultModel<AdminDashboardDto>> Dashboard() => Send(new AdminGetDashboardQuery());
 
+    /// <summary>Changes made from the admin panel (approvals, payments, roles, catalog), newest first.</summary>
+    [HttpGet("audit")]
+    public Task<ApiResultModel<PagedList<AdminAuditEntryDto>>> Audit(
+        [FromQuery] string? action, [FromQuery] int? actorUserId, [FromQuery] int page = 1, [FromQuery] int pageSize = 50) =>
+        Send(new AdminGetAuditLogQuery(action, actorUserId, page, pageSize));
+
     // ── Businesses ──────────────────────────────────────────────────────────
 
     [HttpGet("businesses")]

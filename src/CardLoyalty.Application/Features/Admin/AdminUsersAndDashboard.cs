@@ -1,3 +1,4 @@
+using CardLoyalty.Application.Common.Behaviors;
 using CardLoyalty.Application.Common.Options;
 using Microsoft.Extensions.Options;
 
@@ -45,7 +46,7 @@ public sealed class AdminGetUsersHandler : IRequestHandler<AdminGetUsersQuery, P
 }
 
 /// <summary>Disable/enable an account. Disabling also ends all its sessions.</summary>
-public sealed record AdminSetUserActiveCommand(int UserId, bool IsActive) : IRequest<bool>;
+public sealed record AdminSetUserActiveCommand(int UserId, bool IsActive) : IRequest<bool>, IAuditedCommand;
 
 public sealed class AdminSetUserActiveHandler : IRequestHandler<AdminSetUserActiveCommand, bool>
 {
@@ -83,7 +84,7 @@ public sealed class AdminSetUserActiveHandler : IRequestHandler<AdminSetUserActi
 }
 
 /// <summary>Grant/revoke admin-panel access. Password is required when granting a role the first time.</summary>
-public sealed record AdminSetPlatformRoleCommand(int UserId, PlatformRole Role, string? Email, string? Password) : IRequest<bool>;
+public sealed record AdminSetPlatformRoleCommand(int UserId, PlatformRole Role, string? Email, string? Password) : IRequest<bool>, IAuditedCommand;
 
 public sealed class AdminSetPlatformRoleValidator : AbstractValidator<AdminSetPlatformRoleCommand>
 {

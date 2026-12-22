@@ -1,3 +1,4 @@
+using CardLoyalty.Application.Common.Behaviors;
 using CardLoyalty.Application.Common.Options;
 using CardLoyalty.Application.Features.Auth;
 using Microsoft.Extensions.Options;
@@ -138,7 +139,7 @@ public enum BusinessStatusAction
 }
 
 public sealed record AdminChangeBusinessStatusCommand(int BusinessId, BusinessStatusAction Action, string? Reason)
-    : IRequest<AdminBusinessDetailsDto>;
+    : IRequest<AdminBusinessDetailsDto>, IAuditedCommand;
 
 public sealed class AdminChangeBusinessStatusValidator : AbstractValidator<AdminChangeBusinessStatusCommand>
 {
@@ -239,7 +240,7 @@ public sealed class AdminChangeBusinessStatusHandler : IRequestHandler<AdminChan
 
 /// <summary>Extends a business subscription after an offline payment (cash / bank / wallet transfer).</summary>
 public sealed record AdminAddSubscriptionCommand(int BusinessId, int PlanId, int Periods, decimal AmountPaidYer,
-    string? PaymentReference, string? Notes) : IRequest<AdminSubscriptionDto>;
+    string? PaymentReference, string? Notes) : IRequest<AdminSubscriptionDto>, IAuditedCommand;
 
 public sealed class AdminAddSubscriptionValidator : AbstractValidator<AdminAddSubscriptionCommand>
 {
@@ -301,7 +302,7 @@ public sealed class AdminAddSubscriptionHandler : IRequestHandler<AdminAddSubscr
     }
 }
 
-public sealed record AdminCancelSubscriptionCommand(int BusinessId, int SubscriptionId) : IRequest<bool>;
+public sealed record AdminCancelSubscriptionCommand(int BusinessId, int SubscriptionId) : IRequest<bool>, IAuditedCommand;
 
 public sealed class AdminCancelSubscriptionHandler : IRequestHandler<AdminCancelSubscriptionCommand, bool>
 {

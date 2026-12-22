@@ -1,0 +1,46 @@
+{
+  "//": "Copy to appsettings.Staging.Local.json ON THE SERVER ONLY (git-ignored). Generate secrets with: [Convert]::ToBase64String((1..48 | % { Get-Random -Max 256 }))",
+  "ConnectionStrings": {
+    "Database": "Server=YOUR_SQL_HOST;Database=YOUR_DB;User Id=YOUR_USER;Password=YOUR_PASSWORD;TrustServerCertificate=True;MultipleActiveResultSets=True"
+  },
+  "Jwt": {
+    "Secret": "PASTE-A-RANDOM-SECRET-OF-AT-LEAST-48-CHARACTERS"
+  },
+  "Qr": {
+    "Secret": "PASTE-A-DIFFERENT-RANDOM-SECRET-OF-AT-LEAST-48-CHARACTERS"
+  },
+  "Seed": {
+    "Admin": {
+      "FullName": "Mohammed",
+      "Email": "you@example.com",
+      "Password": "A-STRONG-PASSWORD",
+      "PhoneNumber": "+9677XXXXXXXX"
+    }
+  },
+  "Cors": {
+    "AllowedOrigins": [
+      "https://admin.yourdomain.com"
+    ]
+  },
+  "OtpDelivery": {
+    "//": "Provider: WhatsApp or HttpSms in Production (Log only writes codes to the log).",
+    "Provider": "WhatsApp",
+    "WhatsApp": {
+      "PhoneNumberId": "FROM-META-BUSINESS",
+      "AccessToken": "PERMANENT-SYSTEM-USER-TOKEN",
+      "TemplateName": "YOUR_APPROVED_AUTH_TEMPLATE",
+      "LanguageCode": "ar"
+    },
+    "HttpSms": {
+      "Url": "https://YOUR-SMS-GATEWAY/send",
+      "ApiKeyHeader": "Authorization",
+      "ApiKey": "Bearer YOUR-KEY",
+      "BodyTemplate": "{\"to\":\"{phone}\",\"message\":\"{message}\"}"
+    }
+  },
+  "Firebase": {
+    "//": "Service-account key from Firebase console > Project settings > Service accounts. Leave both empty to turn push off.",
+    "ServiceAccountPath": "D:\\\\home\\\\site\\\\secrets\\\\firebase-service-account.json",
+    "ServiceAccountJson": ""
+  }
+}

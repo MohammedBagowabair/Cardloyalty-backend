@@ -246,3 +246,16 @@ internal sealed class StampTransactionConfiguration : IEntityTypeConfiguration<S
         b.HasOne<StampTransaction>().WithMany().HasForeignKey(x => x.ReversedTransactionId);
     }
 }
+
+internal sealed class AdminAuditEntryConfiguration : IEntityTypeConfiguration<AdminAuditEntry>
+{
+    public void Configure(EntityTypeBuilder<AdminAuditEntry> b)
+    {
+        b.Property(x => x.Action).HasMaxLength(80).IsRequired();
+        b.Property(x => x.Details).HasMaxLength(4000).IsRequired();
+        b.Property(x => x.IpAddress).HasMaxLength(64);
+        b.HasIndex(x => x.CreatedAt);
+        b.HasIndex(x => new { x.Action, x.CreatedAt });
+        b.HasOne(x => x.Actor).WithMany().HasForeignKey(x => x.ActorUserId);
+    }
+}

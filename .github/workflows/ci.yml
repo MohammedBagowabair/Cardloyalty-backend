@@ -22,6 +22,9 @@ jobs:
       - name: Build
         run: dotnet build CardLoyalty.slnx -c Release --no-restore
 
+      - name: Start LocalDB (integration tests)
+        run: sqllocaldb start MSSQLLocalDB
+
       - name: Test
         run: dotnet test CardLoyalty.slnx -c Release --no-build --logger "trx;LogFileName=results.trx"
 
@@ -29,3 +32,10 @@ jobs:
         run: |
           dotnet tool install --global dotnet-ef
           dotnet ef migrations has-pending-model-changes --project src/CardLoyalty.Infrastructure --startup-project src/CardLoyalty.Infrastructure
+
+      - name: Check for vulnerable packages
+        shell: pwsh
+        run: |
+          $out = dotnet list CardLoyalty.slnx package --vulnerable --include-transitive 2>&1 | Out-String
+          Write-Host $out
+          if ($out -match 'has the following vulnerable packages') { exit 1 }
