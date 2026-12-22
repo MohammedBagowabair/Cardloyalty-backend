@@ -97,7 +97,7 @@ internal sealed class DemoDataSeeder
         // Customers 1-7 visit at random; 8-10 are kept for the fraud examples below.
         foreach (var customer in customers.Skip(1).Take(7))
             foreach (var shop in active.Where(_ => _random.NextDouble() < 0.6))
-                Visits(shop, customer, visits: _random.Next(2, 9));
+                Visits(shop, customer, visits: _random.Next(2, 9), lastVisitDaysAgo: _random.Next(0, 7));
 
         // The main test customer: a few stamps at the cafe (well past the cooldown) and a juice card ready
         // for its first reward, so both "stamp" and "redeem" can be tried straight away.

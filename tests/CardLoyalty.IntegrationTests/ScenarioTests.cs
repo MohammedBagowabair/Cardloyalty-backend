@@ -130,6 +130,10 @@ public class ScenarioTests
 
         var (_, live) = await _client.Call(HttpMethod.Get, $"/api/catalog/businesses/{businessId}/programs");
         Assert.Equal("active", live.Content[0].GetProperty("status").GetString());
+
+        var (_, audit) = await _client.Call(HttpMethod.Get, "/api/admin/audit?action=ChangeBusinessStatus", token: admin);
+        Assert.Contains(audit.Content.GetProperty("items").EnumerateArray(),
+            e => e.GetProperty("targetName").GetString() == "حلويات السعادة");
     }
 
     [Fact]
@@ -151,7 +155,8 @@ public class ScenarioTests
         var support = await AdminLogin("support@cardloyalty.local", "Support@12345");
         var (_, stats) = await _client.Call(HttpMethod.Get, "/api/admin/stats", token: support);
         Assert.Equal(0, stats.Code);
-        Assert.True(stats.Content.GetProperty("customersTotal").GetInt32() >= 11);
+        // 11 seeded customers (+ sign-ups from other tests); the 12 owners and cashiers are not counted.
+        Assert.InRange(stats.Content.GetProperty("customersTotal").GetInt32(), 11, 14);
 
         var (_, programs) = await _client.Call(HttpMethod.Get, "/api/admin/programs", token: support);
         var programId = programs.Content.GetProperty("items")[0].GetProperty("program").GetProperty("id").GetInt32();

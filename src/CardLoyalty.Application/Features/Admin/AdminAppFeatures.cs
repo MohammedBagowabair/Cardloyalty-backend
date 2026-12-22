@@ -63,7 +63,10 @@ public sealed class AdminGetPlatformStatsHandler : IRequestHandler<AdminGetPlatf
         return new PlatformStatsDto(
             BusinessesTotal: await _db.Businesses.CountAsync(ct),
             BusinessesPending: await _db.Businesses.CountAsync(b => b.Status == BusinessStatus.PendingApproval, ct),
-            CustomersTotal: await _db.Users.CountAsync(u => u.PlatformRole == PlatformRole.None, ct),
+            // Customers: people holding a card, plus sign-ups who do not work at a business.
+            CustomersTotal: await _db.Users.CountAsync(u => u.PlatformRole == PlatformRole.None &&
+                (_db.LoyaltyCards.Any(c => c.CustomerId == u.Id) ||
+                 !_db.BusinessMembers.Any(m => m.UserId == u.Id && m.IsActive)), ct),
             StampsToday: stamps.Where(s => s.CreatedAt >= today).Sum(s => s.Count),
             RedemptionsToday: await _db.StampTransactions.CountAsync(
                 t => t.Type == StampTransactionType.Redemption && t.CreatedAt >= today, ct),
@@ -112,7 +115,10 @@ public sealed class AdminSearchCustomersHandler : IRequestHandler<AdminSearchCus
 
     public async Task<PagedResultDto<UserDto>> Handle(AdminSearchCustomersQuery request, CancellationToken ct)
     {
-        var q = _db.Users.AsNoTracking().Where(u => u.PlatformRole == PlatformRole.None);
+        // Customers: people holding a card, plus sign-ups who do not work at a business (same rule as the stats).
+        var q = _db.Users.AsNoTracking().Where(u => u.PlatformRole == PlatformRole.None &&
+            (_db.LoyaltyCards.Any(c => c.CustomerId == u.Id) ||
+             !_db.BusinessMembers.Any(m => m.UserId == u.Id && m.IsActive)));
         if (!string.IsNullOrWhiteSpace(request.Search))
         {
             var s = request.Search.Trim();
@@ -278,7 +284,7 @@ public sealed class AdminSearchTransactionsHandler : IRequestHandler<AdminSearch
         if (request.FlaggedOnly)
         {
             // Flags depend on other rows, so look at a recent window and filter in memory.
-            var window = await q.OrderByDescending(t => t.Id).Take(FlaggedScanWindow).ToListAsync(ct);
+            var window = await q.OrderByDescending(t => t.CreatedAt).ThenByDescending(t => t.Id).Take(FlaggedScanWindow).ToListAsync(ct);
             flags = await FlagsAsync(window, ct);
             var flagged = window.Where(t => flags[t.Id].Count > 0).ToList();
             total = flagged.Count;
@@ -287,7 +293,7 @@ public sealed class AdminSearchTransactionsHandler : IRequestHandler<AdminSearch
         else
         {
             total = await q.CountAsync(ct);
-            page = await q.OrderByDescending(t => t.Id).Skip(offset).Take(limit).ToListAsync(ct);
+            page = await q.OrderByDescending(t => t.CreatedAt).ThenByDescending(t => t.Id).Skip(offset).Take(limit).ToListAsync(ct);
             flags = await FlagsAsync(page, ct);
         }
 
