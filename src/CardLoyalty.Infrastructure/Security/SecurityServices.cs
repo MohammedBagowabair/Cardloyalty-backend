@@ -91,7 +91,7 @@ public sealed class RandomOtpCodeGenerator : IOtpCodeGenerator
     public string Generate() => RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6");
 }
 
-/// <summary>Development only — wired when Otp:UseFixedCode is true AND environment is Development.</summary>
+/// <summary>Test servers only — wired when Otp:UseFixedCode is true and the environment is not Production.</summary>
 public sealed class FixedOtpCodeGenerator : IOtpCodeGenerator
 {
     private readonly string _code;

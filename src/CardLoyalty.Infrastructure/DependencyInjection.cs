@@ -49,7 +49,8 @@ public static class DependencyInjection
         services.AddSingleton<IQrTokenService, QrTokenService>();
 
         var otp = configuration.GetSection(OtpOptions.SectionName).Get<OtpOptions>() ?? new OtpOptions();
-        if (environment.IsDevelopment() && otp.UseFixedCode)
+        // Test servers (Development, Staging) may accept one fixed code; Production never does.
+        if (!environment.IsProduction() && otp.UseFixedCode)
             services.AddSingleton<IOtpCodeGenerator>(new FixedOtpCodeGenerator(otp.FixedCode));
         else
             services.AddSingleton<IOtpCodeGenerator, RandomOtpCodeGenerator>();

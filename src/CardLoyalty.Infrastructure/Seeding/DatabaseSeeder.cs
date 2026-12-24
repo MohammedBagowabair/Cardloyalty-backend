@@ -63,7 +63,7 @@ public sealed class DatabaseSeeder : IDatabaseSeeder
         await SeedPlansAsync(ct);
         await SeedAdminAsync(ct);
 
-        if (_env.IsDevelopment() && _options.DemoData)
+        if (!_env.IsProduction() && _options.DemoData)
             await SeedDemoAsync(ct);
     }
 
