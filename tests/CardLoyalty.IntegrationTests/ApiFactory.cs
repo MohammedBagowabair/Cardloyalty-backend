@@ -18,7 +18,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
     private readonly string _connectionString =
         Environment.GetEnvironmentVariable("CARDLOYALTY_TEST_DB") ??
-        $"Server=(localdb)\\MSSQLLocalDB;Database=CardLoyalty_IT_{Guid.NewGuid():N};Trusted_Connection=True;TrustServerCertificate=True";
+        $"Server=(localdb)\\{Environment.GetEnvironmentVariable("CARDLOYALTY_TEST_LOCALDB") ?? "MSSQLLocalDB"};Database=CardLoyalty_IT_{Guid.NewGuid():N};Trusted_Connection=True;TrustServerCertificate=True";
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {

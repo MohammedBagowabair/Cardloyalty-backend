@@ -107,7 +107,8 @@ public static class ServiceExtensions
             options.AddPolicy(RateLimits.Otp, ctx => Fixed(ByIp(ctx), 30, TimeSpan.FromMinutes(1)));
             options.AddPolicy(RateLimits.Auth, ctx => Fixed(ByIp(ctx), 60, TimeSpan.FromMinutes(1)));
             options.AddPolicy(RateLimits.Scanner, ctx => Fixed(ByUserOrIp(ctx), 60, TimeSpan.FromMinutes(1)));
-            options.AddPolicy(RateLimits.Public, ctx => Fixed(ByIp(ctx), 120, TimeSpan.FromMinutes(1)));
+            // Guests browse without an account, one request per shop, and many phones share one address.
+            options.AddPolicy(RateLimits.Public, ctx => Fixed(ByIp(ctx), 600, TimeSpan.FromMinutes(1)));
         });
         return services;
     }

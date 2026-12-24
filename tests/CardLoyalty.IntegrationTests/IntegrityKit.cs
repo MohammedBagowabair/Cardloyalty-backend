@@ -22,7 +22,7 @@ namespace CardLoyalty.IntegrationTests;
 public sealed class IntegrityFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
     public string ConnectionString { get; } =
-        $"Server=(localdb)\\MSSQLLocalDB;Database=CardLoyalty_ITG_{Guid.NewGuid():N};Trusted_Connection=True;TrustServerCertificate=True;MultipleActiveResultSets=True";
+        $"Server=(localdb)\\{Environment.GetEnvironmentVariable("CARDLOYALTY_TEST_LOCALDB") ?? "MSSQLLocalDB"};Database=CardLoyalty_ITG_{Guid.NewGuid():N};Trusted_Connection=True;TrustServerCertificate=True;MultipleActiveResultSets=True";
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
