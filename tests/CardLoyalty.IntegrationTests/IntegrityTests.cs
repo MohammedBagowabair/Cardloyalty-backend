@@ -50,7 +50,7 @@ public class IntegrityTests
         var problems = (await _f.IntegrityViolations()).Where(p => p.Contains("foreign keys")).ToList();
         Assert.Empty(problems);
         var fkCount = await _f.Db(db => db.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS Value FROM sys.foreign_keys").SingleAsync());
-        Assert.Equal(31, fkCount);
+        Assert.Equal(35, fkCount); // 31 + 4 for support requests
     }
 
     [Fact]

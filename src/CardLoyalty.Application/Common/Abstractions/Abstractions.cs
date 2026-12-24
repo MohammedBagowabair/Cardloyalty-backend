@@ -22,6 +22,8 @@ public interface IAppDbContext
     DbSet<Branch> Branches { get; }
     DbSet<VisitSession> VisitSessions { get; }
     DbSet<AdminAuditEntry> AdminAuditEntries { get; }
+    DbSet<SupportTicket> SupportTickets { get; }
+    DbSet<SupportTicketMessage> SupportTicketMessages { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

@@ -128,6 +128,26 @@ if (app.Environment.IsDevelopment() || app.Environment.IsStaging())
     });
 }
 
+// The admin web app (a Flutter build) is served from wwwroot/admin when it was deployed with the API,
+// so it shares the API's address and needs no CORS. Flutter ships a few file types IIS does not know.
+var webTypes = new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider();
+webTypes.Mappings[".bin"] = "application/octet-stream";
+webTypes.Mappings[".frag"] = "application/octet-stream";
+webTypes.Mappings[".symbols"] = "text/plain";
+webTypes.Mappings[".wasm"] = "application/wasm";
+// "/admin" -> "/admin/" (an endpoint would also match "/admin/" and loop, since routing ignores the slash).
+app.Use(async (context, next) =>
+{
+    if (context.Request.Path.Value == "/admin")
+    {
+        context.Response.Redirect("/admin/");
+        return;
+    }
+    await next();
+});
+app.UseDefaultFiles();
+app.UseStaticFiles(new StaticFileOptions { ContentTypeProvider = webTypes });
+
 app.UseCors(policy =>
 {
     var origins = app.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>();
@@ -146,6 +166,9 @@ app.UseOutputCache();
 
 app.MapHealthChecks("/health");
 app.MapControllers();
+// Admin web pages such as /admin/dashboard are app routes, not files: answer them with the app.
+if (File.Exists(Path.Combine(app.Environment.WebRootPath ?? "wwwroot", "admin", "index.html")))
+    app.MapFallbackToFile("admin/{*path:nonfile}", "admin/index.html");
 
 app.MapGet("/", () => Results.Ok(new { name = "CardLoyalty API", status = "ok" })).ExcludeFromDescription();
 

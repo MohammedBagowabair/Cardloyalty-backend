@@ -102,6 +102,29 @@ internal sealed class NotificationConfiguration : IEntityTypeConfiguration<Notif
     }
 }
 
+internal sealed class SupportTicketConfiguration : IEntityTypeConfiguration<SupportTicket>
+{
+    public void Configure(EntityTypeBuilder<SupportTicket> b)
+    {
+        b.Property(x => x.Subject).HasMaxLength(150).IsRequired();
+        b.HasIndex(x => new { x.RequesterUserId, x.UpdatedAt });
+        b.HasIndex(x => new { x.Status, x.UpdatedAt });
+        b.HasOne(x => x.Requester).WithMany().HasForeignKey(x => x.RequesterUserId);
+        b.HasOne<Business>().WithMany().HasForeignKey(x => x.BusinessId);
+        b.HasMany(x => x.Messages).WithOne().HasForeignKey(x => x.TicketId);
+    }
+}
+
+internal sealed class SupportTicketMessageConfiguration : IEntityTypeConfiguration<SupportTicketMessage>
+{
+    public void Configure(EntityTypeBuilder<SupportTicketMessage> b)
+    {
+        b.Property(x => x.Body).HasMaxLength(2000).IsRequired();
+        b.HasIndex(x => new { x.TicketId, x.CreatedAt });
+        b.HasOne(x => x.Author).WithMany().HasForeignKey(x => x.AuthorUserId);
+    }
+}
+
 internal sealed class BusinessConfiguration : IEntityTypeConfiguration<Business>
 {
     public void Configure(EntityTypeBuilder<Business> b)

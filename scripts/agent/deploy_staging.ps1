@@ -13,6 +13,13 @@ dotnet publish src\CardLoyalty.Api -c Release -o $out /p:EnvironmentName=Staging
 if ($LASTEXITCODE -ne 0) { throw 'Publish failed.' }
 Write-Host "Published files: $((Get-ChildItem $out -Recurse -File).Count)"
 if (-not (Test-Path (Join-Path $out 'appsettings.Staging.Local.json'))) { throw 'Staging settings were not published' }
+# Admin web app (built by build_admin_web) goes in wwwroot\admin.
+$adminWeb = Join-Path $root 'artifacts\admin-web'
+if (Test-Path (Join-Path $adminWeb 'index.html')) {
+    New-Item -ItemType Directory -Force (Join-Path $out 'wwwroot') | Out-Null
+    Copy-Item $adminWeb (Join-Path $out 'wwwroot\admin') -Recurse -Force
+    Write-Host 'Admin web included at /admin/'
+}
 
 $service = "https://$($cfg.server):$($cfg.port)/msdeploy.axd?site=$($cfg.site)"
 $msdeploy = @("$env:ProgramFiles\IIS\Microsoft Web Deploy V3\msdeploy.exe", "${env:ProgramFiles(x86)}\IIS\Microsoft Web Deploy V3\msdeploy.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
@@ -31,7 +38,7 @@ if ($msdeploy) {
 foreach ($i in 1..6) {
     Start-Sleep -Seconds 10
     try {
-        $h = Invoke-WebRequest -UseBasicParsing "$($cfg.url)/health" -TimeoutSec 60
+        $h = Invoke-WebRequest -UseBasicParsing "$($cfg.url -replace '^https://','http://')/health" -TimeoutSec 60
         Write-Host "Health: $($h.StatusCode) $($h.Content)"
         if ($h.Content -match 'Healthy') { Write-Host 'DEPLOY_OK'; exit 0 }
     } catch { Write-Host "Health attempt $i failed: $($_.Exception.Message)" }
